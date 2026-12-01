@@ -99,7 +99,7 @@ public class KyohiActivity extends Activity {
         if (log.isEmpty()) { logView.setText("まだありません"); return; }
         SimpleDateFormat f = new SimpleDateFormat("M/d HH:mm", Locale.JAPAN); StringBuilder o = new StringBuilder();
         for (String row : log.split("\n")) { String[] c = row.split("\t", -1); if (c.length < 4) continue;
-            o.append(f.format(new Date(Long.parseLong(c[0])))).append("　").append(c[1].isEmpty() ? "番号なし" : c[1]).append("　").append(c[2]).append(c[3].equals("1") ? "" : "（切れなかった）").append('\n'); }
+            o.append(f.format(new Date(Long.parseLong(c[0])))).append("　").append(c[1].isEmpty() ? "番号なし" : c[1]).append("　").append(c[2]).append(c[3].equals("1") ? "" : c[3].equals("2") ? "（切っている途中）" : "（切れなかった）").append('\n'); }
         logView.setText(o.toString().trim());
     }
 }
