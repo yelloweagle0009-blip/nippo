@@ -1,0 +1,99 @@
+#!/bin/bash
+# 運行日報アプリ：「カメラで撮って行を作る」で撮った写真が、日報に届くか（2026-12-01 に見つけた不具合の試験）
+#  1) ふつう  2) カメラを開いているあいだに Android が日報の画面を閉じた  3) カメラを開いているあいだに Android が日報のアプリを止めた
+# カメラはエミュレーターのカメラのアプリ（作り物の景色）で、シャッターと「OK」を押して撮る
+mkdir -p out
+APP=jp.nippo.unkou
+adb install -r unkou-nippo.apk || exit 1
+adb shell pm grant $APP android.permission.CAMERA
+CAMS=$(adb shell cmd package query-activities --brief -a android.media.action.IMAGE_CAPTURE | tr -d '\r')
+echo "写真を撮るアプリ: $CAMS"
+CPKG=$(echo "$CAMS" | grep / | head -1 | sed 's#^ *##; s#/.*##')
+[ -z "$CPKG" ] && { echo "FAIL: カメラのアプリが無い"; exit 20; }
+for p in CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE READ_MEDIA_IMAGES; do adb shell pm grant $CPKG android.permission.$p 2>/dev/null; done
+top() { adb shell dumpsys activity activities | tr -d '\r' | grep -m1 -E "topResumedActivity|mResumedActivity" ; }
+# カメラのアプリの画面を見て、ボタンを押す（シャッター → OK。最初の案内や許可の確認が出たら進める）
+shoot() {
+  local shot=0
+  for i in $(seq 1 40); do
+    T=$(top); echo "  前の画面: $T"
+    if echo "$T" | grep -q "$APP/"; then [ $shot -eq 1 ] && return 0; fi
+    adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
+    adb shell cat /sdcard/u.xml > out/u.xml 2>/dev/null
+    XY=$(python3 - "$shot" <<'PY'
+import re,sys
+x=open('out/u.xml',encoding='utf-8',errors='ignore').read()
+nodes=re.findall(r'<node [^>]*>',x)
+def get(n,a):
+    m=re.search(a+r'="([^"]*)"',n); return m.group(1) if m else ''
+def c(n):
+    b=re.findall(r'\d+',get(n,'bounds')); return '%d %d'%((int(b[0])+int(b[2]))//2,(int(b[1])+int(b[3]))//2)
+order=[('rid','done_button'),('desc','Done'),('text','ALLOW'),('text','Allow'),('text','While using the app'),('text','Only this time'),('text','NEXT'),('text','Next'),('text','OK'),('text','No thanks'),('text','NO THANKS'),('text','Got it'),('rid','shutter_button'),('desc','Shutter')]
+for kind,v in order:
+    for n in nodes:
+        if kind=='rid' and get(n,'resource-id').endswith(v) and get(n,'enabled')!='false': print(v,c(n)); sys.exit()
+        if kind=='desc' and get(n,'content-desc')==v: print(v,c(n)); sys.exit()
+        if kind=='text' and get(n,'text')==v: print(v,c(n)); sys.exit()
+print('none')
+PY
+)
+    echo "  押す: $XY"
+    set -- $XY
+    if [ "$1" != "none" ]; then
+      adb shell input tap $2 $3
+      [ "$1" = "done_button" ] || [ "$1" = "Done" ] && shot=1
+      sleep 3
+    else sleep 2; fi
+  done
+  adb exec-out screencap -p > out/cam-stuck.png
+  return 1
+}
+startapp() {
+  # 開けなかったら（前の画面がホームのまま等）、3回まで開き直す
+  for t in 1 2 3; do
+    adb shell am force-stop $APP; sleep 1
+    adb shell am start -W -n $APP/.MainActivity >/dev/null
+    sleep 15
+    PID=$(adb shell pidof $APP | tr -d '\r')
+    [ -n "$PID" ] && top | grep -q "$APP/" && break
+    echo "  開けなかった（$t回目）: $(top)"
+  done
+  adb forward --remove-all; adb forward tcp:9224 localabstract:webview_devtools_remote_$PID
+}
+fwd() { PID=$(adb shell pidof $APP | tr -d '\r'); adb forward --remove-all; adb forward tcp:9224 localabstract:webview_devtools_remote_$PID; echo "  PID=$PID"; }
+RC=0; SUM=""
+for CASE in normal recreate kill; do
+  echo "==== $CASE ===="
+  adb logcat -c
+  startapp; P0=$PID
+  echo "  PID=$PID  前の画面: $(top)"
+  adb shell cmd window dismiss-keyguard 2>/dev/null
+  node android/test-cam.js click > out/cam-$CASE-click.txt 2>&1; cat out/cam-$CASE-click.txt
+  grep -q '^CLICKED' out/cam-$CASE-click.txt || { SUM="$SUM $CASE=押せない"; RC=21; continue; }
+  sleep 5
+  if [ $CASE = recreate ]; then
+    # カメラを開いているあいだに表示の設定（夜の表示）を変えて、裏にある日報の画面を Android に作り直させる
+    sleep 3; echo "  前の画面: $(top)"
+    adb shell cmd uimode night yes; sleep 3
+  fi
+  if [ $CASE = kill ]; then
+    sleep 3; echo "  前の画面: $(top)"
+    adb shell am kill $APP; sleep 2
+    echo "  止めたあと PID=$(adb shell pidof $APP | tr -d '\r')（前は $P0）"
+  fi
+  adb exec-out screencap -p > out/cam-$CASE-1.png
+  shoot || { SUM="$SUM $CASE=カメラを操作できない"; RC=22; adb shell cmd uimode night no; continue; }
+  sleep 3
+  fwd
+  [ $CASE = kill ] && [ "$PID" = "$P0" ] && echo "  注意：アプリが止まっていなかった"
+  node android/test-cam.js check > out/cam-$CASE-check.txt 2>&1; cat out/cam-$CASE-check.txt
+  adb exec-out screencap -p > out/cam-$CASE-2.png
+  adb logcat -d > out/cam-$CASE-logcat.txt
+  grep -E "nippo-cam|ActivityTaskManager.*$APP" out/cam-$CASE-logcat.txt | tail -20
+  adb shell cmd uimode night no
+  # 2) と 3) は、日報の画面が本当に作り直されたか（アプリの記録「作り直した」）も確かめる。作り直されていなければ試験が成り立たない
+  if [ $CASE != normal ] && ! grep -q "nippo-cam.*作り直した" out/cam-$CASE-logcat.txt; then SUM="$SUM $CASE=作り直しが起きず試験不成立"; RC=24
+  elif grep -q '^PASS' out/cam-$CASE-check.txt; then SUM="$SUM $CASE=合格"; else SUM="$SUM $CASE=不合格"; RC=23; fi
+done
+echo "結果:$SUM"
+exit $RC
