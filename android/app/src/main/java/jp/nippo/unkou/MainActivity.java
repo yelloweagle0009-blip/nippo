@@ -204,6 +204,8 @@ public class MainActivity extends Activity {
             camFile = cf != null ? new File(cf) : null;
             if (waiting) Log.i("nippo-cam", "作り直した（写真のアプリから戻るのを待っている） camMode=" + camMode);
         }
+        // 前回カメラで撮った写真が、アプリが止められたせいで渡せていなければ、今回ページが開いたら渡す
+        if (state == null) recoverPending();
         // 前の画面の続きを開く（開けなかったら最初の画面を開く）
         if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
     }
@@ -305,6 +307,8 @@ public class MainActivity extends Activity {
                 if (old != null) for (File f : old) f.delete();
                 File f = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
                 camFile = f;
+                // 画面の続きを覚える前にアプリが止められても（2026-12-02 の試験で見つけた）、次に開いたときに写真を渡せるように、スマホの中にも書いておく
+                getSharedPreferences("cam", MODE_PRIVATE).edit().putString("pending", f.getPath()).putLong("at", System.currentTimeMillis()).commit();
                 camUri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
                 go = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                 go.putExtra(MediaStore.EXTRA_OUTPUT, camUri);
@@ -351,6 +355,7 @@ public class MainActivity extends Activity {
             return;
         }
         waiting = false;
+        clearPending();
         Uri[] out = null;
         if (res == RESULT_OK) {
             if (camMode) out = new Uri[]{camUri};
@@ -489,8 +494,32 @@ public class MainActivity extends Activity {
         if (camFile != null) out.putString("nippoCamFile", camFile.getPath());
     }
 
+    void clearPending() {
+        getSharedPreferences("cam", MODE_PRIVATE).edit().clear().commit();
+    }
+
+    // カメラを開いたあと、画面の続きを覚える前にアプリが止められた（戻る先が無くなった）ときの写真を拾う。
+    // 撮った写真がアプリの中に残っていて（中身があって）、撮り始めてから1時間以内なら、ページに渡す
+    void recoverPending() {
+        android.content.SharedPreferences cp = getSharedPreferences("cam", MODE_PRIVATE);
+        String path = cp.getString("pending", null);
+        long at = cp.getLong("at", 0);
+        if (path == null) return;
+        clearPending();
+        File f = new File(path);
+        boolean ok = f.exists() && f.length() > 0 && System.currentTimeMillis() - at < 3600_000L;
+        Log.i("nippo-cam", "前回の写真 " + f.getName() + " " + (f.exists() ? f.length() : -1) + "バイト → " + (ok ? "ページに渡す" : "渡さない"));
+        if (!ok) return;
+        camMode = true;
+        lateFile = f;
+        lateMime = "image/jpeg";
+        lateReady = true;
+        Toast.makeText(this, "前に撮った写真を読み込みます", Toast.LENGTH_LONG).show();
+    }
+
     // 作り直したあとに届いた写真を、ページに渡せるように取っておく
     void keepLate(Intent data) {
+        clearPending();
         File f = null;
         String mime = "image/jpeg";
         try {
