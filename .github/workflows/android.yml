@@ -10,7 +10,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: android-${{ github.event_name }}
+  group: android-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   keep:
@@ -145,6 +145,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-out-36, path: out }
+  # 運行日報：「カメラで撮って行を作る」で撮った写真が日報に届くか（カメラを開いているあいだに Android が日報の画面を閉じても）
+  test-cam:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm i --no-save ws@8.18.0 && mkdir -p out
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: bash android/test-cam.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-out-cam, path: out }
   # 国際電話ブロック：海外の番号からの電話がすぐ切れるか／国内の番号は切らないか／試しの番号は切れるかを、エミュレーターで試す
   # （ほかのアプリのリリースを止めないように、試験もリリースも別にする）
   test-kyohi:
@@ -173,6 +201,7 @@ jobs:
         with: { name: test-out-kyohi, path: out }
   release-kyohi:
     needs: [build, test-kyohi]
+    if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -184,7 +213,8 @@ jobs:
           gh release delete kyohi --repo "${{ github.repository }}" --yes --cleanup-tag || true
           gh release create kyohi kokusai-block.apk --repo "${{ github.repository }}" --latest=false --title "国際電話ブロック Android版 1.${{ github.run_number }}" --notes "海外の番号（＋のあとが81以外・010で始まる番号）からの電話を、鳴り始めたらすぐ切るアプリです。あんしんセキュリティなど「迷惑電話アプリ」の設定はそのままで使えます。スマホでこのページを開いて kokusai-block.apk を押すと入れられます。インターネットの許可は持っていません。"
   release:
-    needs: [build, test, test36]
+    needs: [build, test, test36, test-cam]
+    if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
