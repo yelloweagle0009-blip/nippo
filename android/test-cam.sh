@@ -1,6 +1,6 @@
 #!/bin/bash
 # 運行日報アプリ：「カメラで撮って行を作る」で撮った写真が、日報に届くか（2026-12-01 に見つけた不具合の試験）
-#  1) ふつう  2) カメラを開いているあいだに Android が日報の画面を閉じた  3) カメラを開いているあいだに Android が日報のアプリを止めた
+#  1) ふつう（たまにしか起きない失敗も見つけるため、2) と 3) は何回か繰り返す）  2) カメラを開いているあいだに Android が日報の画面を閉じた  3) カメラを開いているあいだに Android が日報のアプリを止めた
 # カメラはエミュレーターのカメラのアプリ（作り物の景色）で、シャッターと「OK」を押して撮る
 mkdir -p out
 APP=jp.nippo.unkou
@@ -14,10 +14,12 @@ for p in CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION READ_EX
 top() { adb shell dumpsys activity activities | tr -d '\r' | grep -m1 -E "topResumedActivity|mResumedActivity" ; }
 # カメラのアプリの画面を見て、ボタンを押す（シャッター → OK。最初の案内や許可の確認が出たら進める）
 shoot() {
-  local shot=0
+  local shot=0 miss=0
   for i in $(seq 1 40); do
     T=$(top); echo "  前の画面: $T"
     if echo "$T" | grep -q "$APP/"; then [ $shot -eq 1 ] && return 0; fi
+    # 撮ったあと、日報でもカメラでもない画面（ホームなど）が3回続いたら、日報の画面が消えたとみなす
+    if [ $shot -eq 1 ] && ! echo "$T" | grep -q -E "$APP/|$CPKG/"; then miss=$((miss+1)); [ $miss -ge 3 ] && break; fi
     adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1
     adb shell cat /sdcard/u.xml > out/u.xml 2>/dev/null
     XY=$(python3 - "$shot" <<'PY'
@@ -61,15 +63,15 @@ startapp() {
   adb forward --remove-all; adb forward tcp:9224 localabstract:webview_devtools_remote_$PID
 }
 fwd() { PID=$(adb shell pidof $APP | tr -d '\r'); adb forward --remove-all; adb forward tcp:9224 localabstract:webview_devtools_remote_$PID; echo "  PID=$PID"; }
-RC=0; SUM=""
-for CASE in normal recreate kill; do
-  echo "==== $CASE ===="
+RC=0; SUM=""; K=0
+for CASE in normal recreate kill recreate recreate kill recreate recreate; do
+  K=$((K+1)); echo "==== $K $CASE ===="
   adb logcat -c
   startapp; P0=$PID
   echo "  PID=$PID  前の画面: $(top)"
   adb shell cmd window dismiss-keyguard 2>/dev/null
-  node android/test-cam.js click > out/cam-$CASE-click.txt 2>&1; cat out/cam-$CASE-click.txt
-  grep -q '^CLICKED' out/cam-$CASE-click.txt || { SUM="$SUM $CASE=押せない"; RC=21; continue; }
+  node android/test-cam.js click > out/cam-$K-$CASE-click.txt 2>&1; cat out/cam-$K-$CASE-click.txt
+  grep -q '^CLICKED' out/cam-$K-$CASE-click.txt || { SUM="$SUM $CASE=押せない"; RC=21; continue; }
   sleep 5
   if [ $CASE = recreate ]; then
     # カメラを開いているあいだに表示の設定（夜の表示）を変えて、裏にある日報の画面を Android に作り直させる
@@ -81,19 +83,26 @@ for CASE in normal recreate kill; do
     adb shell am kill $APP; sleep 2
     echo "  止めたあと PID=$(adb shell pidof $APP | tr -d '\r')（前は $P0）"
   fi
-  adb exec-out screencap -p > out/cam-$CASE-1.png
-  shoot || { SUM="$SUM $CASE=カメラを操作できない"; RC=22; adb shell cmd uimode night no; continue; }
+  adb exec-out screencap -p > out/cam-$K-$CASE-1.png
+  if ! shoot; then
+    # カメラから戻ったあと、日報の画面が見えなくなった：落ちたのか、閉じられたのかを Android の記録で確かめる
+    adb logcat -d > out/cam-$K-$CASE-logcat.txt
+    echo "---- 落ちた記録 ----"; grep -A 25 "FATAL EXCEPTION" out/cam-$K-$CASE-logcat.txt | head -60
+    echo "---- 日報アプリとカメラの記録 ----"
+    grep -E "nippo-cam|jp\.nippo\.unkou|camera2|am_crash|has died|Force (removing|finishing)|ANR" out/cam-$K-$CASE-logcat.txt | grep -v "ColorBuffer" | tail -60
+    SUM="$SUM $CASE=カメラを操作できない"; RC=22; adb shell cmd uimode night no; continue
+  fi
   sleep 3
   fwd
   [ $CASE = kill ] && [ "$PID" = "$P0" ] && echo "  注意：アプリが止まっていなかった"
-  node android/test-cam.js check > out/cam-$CASE-check.txt 2>&1; cat out/cam-$CASE-check.txt
-  adb exec-out screencap -p > out/cam-$CASE-2.png
-  adb logcat -d > out/cam-$CASE-logcat.txt
-  grep -E "nippo-cam|ActivityTaskManager.*$APP" out/cam-$CASE-logcat.txt | tail -20
+  node android/test-cam.js check > out/cam-$K-$CASE-check.txt 2>&1; cat out/cam-$K-$CASE-check.txt
+  adb exec-out screencap -p > out/cam-$K-$CASE-2.png
+  adb logcat -d > out/cam-$K-$CASE-logcat.txt
+  grep -E "nippo-cam|ActivityTaskManager.*$APP" out/cam-$K-$CASE-logcat.txt | tail -20
   adb shell cmd uimode night no
   # 2) と 3) は、日報の画面が本当に作り直されたか（アプリの記録「作り直した」）も確かめる。作り直されていなければ試験が成り立たない
-  if [ $CASE != normal ] && ! grep -q "nippo-cam.*作り直した" out/cam-$CASE-logcat.txt; then SUM="$SUM $CASE=作り直しが起きず試験不成立"; RC=24
-  elif grep -q '^PASS' out/cam-$CASE-check.txt; then SUM="$SUM $CASE=合格"; else SUM="$SUM $CASE=不合格"; RC=23; fi
+  if [ $CASE != normal ] && ! grep -q "nippo-cam.*作り直した" out/cam-$K-$CASE-logcat.txt; then SUM="$SUM $CASE=作り直しが起きず試験不成立"; RC=24
+  elif grep -q '^PASS' out/cam-$K-$CASE-check.txt; then SUM="$SUM $CASE=合格"; else SUM="$SUM $CASE=不合格"; RC=23; fi
 done
 echo "結果:$SUM"
 exit $RC
