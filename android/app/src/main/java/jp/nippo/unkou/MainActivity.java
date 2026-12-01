@@ -26,6 +26,7 @@ import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.WindowManager;
@@ -78,6 +79,15 @@ public class MainActivity extends Activity {
     ValueCallback<Uri[]> pending;
     Uri camUri;
     boolean camMode;
+    // 写真のアプリ（カメラ）を開いているあいだに、Android がこの画面を閉じて作り直すことがある（2026-12-01 に見つけた不具合）。
+    // 作り直されると、写った写真の渡し先（pending）が消えて、撮った写真が日報に入らなかった。
+    // そのときのために、写真の置き場所と「写真を待っている」ことを覚えておき、ページが開き直したら写真をページに渡す
+    File camFile;          // カメラで撮った写真の置き場所
+    boolean waiting;       // 作り直す前に、写真のアプリを開いていた
+    volatile File lateFile;   // 作り直したあとにページへ渡す写真
+    String lateMime = "image/jpeg";
+    boolean lateReady;     // ページが開いたら渡す
+    boolean pageDone;      // ページが開き終わった
 
     @Override
     protected void onCreate(Bundle state) {
@@ -139,12 +149,13 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (url != null && url.startsWith("https://")) errored = false;   // 新しく開き始めた（エラーの印を消す）
+                pageDone = false;
             }
 
             @Override
             public void onPageFinished(WebView v, String url) {
                 // 開けたときだけ開き直しを止める（開けなかったときも onPageFinished は呼ばれるので、エラーの印で見分ける）
-                if (url != null && url.startsWith("https://") && !errored) { failed = null; retry.removeCallbacksAndMessages(null); }
+                if (url != null && url.startsWith("https://") && !errored) { failed = null; retry.removeCallbacksAndMessages(null); pageDone = true; if (lateReady) giveLate(); }
             }
 
             @Override
@@ -186,8 +197,15 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "NippoAndroid");
 
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(HOME);
+        if (state != null) {
+            waiting = state.getBoolean("nippoWaiting", false);
+            camMode = state.getBoolean("nippoCamMode", false);
+            String cf = state.getString("nippoCamFile");
+            camFile = cf != null ? new File(cf) : null;
+            if (waiting) Log.i("nippo-cam", "作り直した（写真のアプリから戻るのを待っている） camMode=" + camMode);
+        }
+        // 前の画面の続きを開く（開けなかったら最初の画面を開く）
+        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
     }
 
     // 文字を読む部品をアプリの中から出す（無ければ null を返して普通に取りに行く）
@@ -195,6 +213,17 @@ public class MainActivity extends Activity {
         if (u == null || !HOST.equals(u.getHost())) return null;
         String path = u.getPath();
         if (path == null) return null;
+        // 作り直したあとにページへ渡す写真
+        if ("/nippo/m-app/late-photo".equals(path)) {
+            File f = lateFile;
+            if (f == null || !f.exists()) return null;
+            try {
+                Map<String, String> h = new HashMap<>();
+                h.put("Access-Control-Allow-Origin", "*");
+                h.put("Cache-Control", "no-store");
+                return new WebResourceResponse(lateMime, null, 200, "OK", h, new FileInputStream(f));
+            } catch (Exception e) { return null; }
+        }
         String name;
         if (path.startsWith("/nippo/m-app/")) name = path.substring("/nippo/m-app/".length());
         else if (path.startsWith("/nippo/m/")) name = path.substring("/nippo/m/".length());
@@ -275,6 +304,7 @@ public class MainActivity extends Activity {
                 File[] old = dir.listFiles();
                 if (old != null) for (File f : old) f.delete();
                 File f = new File(dir, "photo_" + System.currentTimeMillis() + ".jpg");
+                camFile = f;
                 camUri = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
                 go = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
                 go.putExtra(MediaStore.EXTRA_OUTPUT, camUri);
@@ -310,7 +340,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_FILE || pending == null) return;
+        if (req != REQ_FILE) return;
+        if (pending == null) {
+            // 写真のアプリを開いているあいだに、この画面が作り直された：撮った（選んだ）写真を、ページが開いたら渡す
+            boolean was = waiting;
+            waiting = false;
+            Log.i("nippo-cam", "戻った（渡し先なし） waiting=" + was + " res=" + res + " camMode=" + camMode);
+            if (!was || res != RESULT_OK) return;
+            keepLate(data);
+            return;
+        }
+        waiting = false;
         Uri[] out = null;
         if (res == RESULT_OK) {
             if (camMode) out = new Uri[]{camUri};
@@ -444,6 +484,58 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         web.saveState(out);
+        out.putBoolean("nippoWaiting", pending != null || camIntent != null || waiting);
+        out.putBoolean("nippoCamMode", camMode);
+        if (camFile != null) out.putString("nippoCamFile", camFile.getPath());
+    }
+
+    // 作り直したあとに届いた写真を、ページに渡せるように取っておく
+    void keepLate(Intent data) {
+        File f = null;
+        String mime = "image/jpeg";
+        try {
+            if (camMode) {
+                if (camFile != null && camFile.exists() && camFile.length() > 0) f = camFile;
+            } else if (data != null && data.getData() != null) {
+                // 選んだ写真は、読ませてもらえるのが今だけなので、アプリの中に写しておく
+                Uri u = data.getData();
+                String t = getContentResolver().getType(u);
+                if (t != null && t.startsWith("image/")) mime = t;
+                File dir = new File(getCacheDir(), "cam");
+                dir.mkdirs();
+                File c = new File(dir, "late_" + System.currentTimeMillis());
+                try (InputStream in = getContentResolver().openInputStream(u); FileOutputStream o = new FileOutputStream(c)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                }
+                if (c.length() > 0) f = c;
+            }
+        } catch (Exception e) { f = null; }
+        Log.i("nippo-cam", "取っておいた写真 " + (f == null ? "なし" : f.getName() + " " + f.length() + "バイト"));
+        if (f == null) { Toast.makeText(this, "写真を受け取れませんでした。もう一度撮ってください", Toast.LENGTH_LONG).show(); return; }
+        lateFile = f;
+        lateMime = mime;
+        lateReady = true;
+        if (pageDone) giveLate();
+    }
+
+    // 取っておいた写真を、ページの「写真を選ぶ」欄に入れる（ページはふつうに選んだときと同じように読み取る）
+    void giveLate() {
+        lateReady = false;
+        String js = "(function(){var t=0,cam=" + camMode + ";function go(){"
+                + "var ins=[].slice.call(document.querySelectorAll('input[type=file]'));"
+                + "var el=ins.filter(function(x){return cam?x.hasAttribute('capture'):!x.hasAttribute('capture');})[0]||ins[0];"
+                + "if(!el||document.readyState!=='complete'){if(++t<60)setTimeout(go,500);return;}"
+                + "fetch('/nippo/m-app/late-photo?'+Date.now()).then(function(r){if(!r.ok)throw new Error('no');return r.blob();}).then(function(b){"
+                + "var f=new File([b],'photo_'+Date.now()+'.jpg',{type:" + JSONQ(lateMime) + "});var d=new DataTransfer();d.items.add(f);el.files=d.files;"
+                + "el.dispatchEvent(new Event('change',{bubbles:true}));}).catch(function(){});}go();})();";
+        Log.i("nippo-cam", "ページに渡す");
+        web.evaluateJavascript(js, null);
+    }
+
+    static String JSONQ(String s) {
+        return "'" + s.replaceAll("[^A-Za-z0-9/.+-]", "") + "'";
     }
 
     @Override
