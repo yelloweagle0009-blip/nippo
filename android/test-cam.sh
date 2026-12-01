@@ -1,10 +1,13 @@
 #!/bin/bash
 # 運行日報アプリ：「カメラで撮って行を作る」で撮った写真が、日報に届くか（2026-12-01 に見つけた不具合の試験）
+#  4) nosave：カメラを開いた直後（画面の続きを覚える前）にアプリが落ちた → カメラから戻るとホーム画面。次にアプリを開いたら写真が届くか
 #  1) ふつう（たまにしか起きない失敗も見つけるため、2) と 3) は何回か繰り返す）  2) カメラを開いているあいだに Android が日報の画面を閉じた  3) カメラを開いているあいだに Android が日報のアプリを止めた
 # カメラはエミュレーターのカメラのアプリ（作り物の景色）で、シャッターと「OK」を押して撮る
 mkdir -p out
 APP=jp.nippo.unkou
 adb install -r unkou-nippo.apk || exit 1
+# nosave の試験で、アプリをいきなり止める（kill -9）ために、エミュレーターの管理者の権限を使う
+adb root; sleep 3; adb wait-for-device; echo "管理者の権限: $(adb shell id -u | tr -d '\r')"
 adb shell pm grant $APP android.permission.CAMERA
 CAMS=$(adb shell cmd package query-activities --brief -a android.media.action.IMAGE_CAPTURE | tr -d '\r')
 echo "写真を撮るアプリ: $CAMS"
@@ -30,7 +33,7 @@ def get(n,a):
     m=re.search(a+r'="([^"]*)"',n); return m.group(1) if m else ''
 def c(n):
     b=re.findall(r'\d+',get(n,'bounds')); return '%d %d'%((int(b[0])+int(b[2]))//2,(int(b[1])+int(b[3]))//2)
-order=[('rid','done_button'),('desc','Done'),('text','ALLOW'),('text','Allow'),('text','While using the app'),('text','Only this time'),('text','NEXT'),('text','Next'),('text','OK'),('text','No thanks'),('text','NO THANKS'),('text','Got it'),('rid','shutter_button'),('desc','Shutter')]
+order=[('text','Close app'),('text','アプリを閉じる'),('rid','done_button'),('desc','Done'),('text','ALLOW'),('text','Allow'),('text','While using the app'),('text','Only this time'),('text','NEXT'),('text','Next'),('text','OK'),('text','No thanks'),('text','NO THANKS'),('text','Got it'),('rid','shutter_button'),('desc','Shutter')]
 for kind,v in order:
     for n in nodes:
         if kind=='rid' and get(n,'resource-id').endswith(v) and get(n,'enabled')!='false': print(v,c(n)); sys.exit()
@@ -64,19 +67,32 @@ startapp() {
 }
 fwd() { PID=$(adb shell pidof $APP | tr -d '\r'); adb forward --remove-all; adb forward tcp:9224 localabstract:webview_devtools_remote_$PID; echo "  PID=$PID"; }
 RC=0; SUM=""; K=0
-for CASE in normal recreate kill recreate recreate kill recreate recreate; do
+for CASE in normal recreate kill nosave recreate kill nosave recreate; do
   K=$((K+1)); echo "==== $K $CASE ===="
   adb logcat -c
   startapp; P0=$PID
   echo "  PID=$PID  前の画面: $(top)"
+  TASK=$(top | grep -oE ' t[0-9]+[ }]' | tr -dc 0-9)
   adb shell cmd window dismiss-keyguard 2>/dev/null
-  node android/test-cam.js click > out/cam-$K-$CASE-click.txt 2>&1; cat out/cam-$K-$CASE-click.txt
+  node android/test-cam.js click > out/cam-$K-$CASE-click.txt 2>&1
+  if [ $CASE = nosave ]; then
+    # ボタンを押した直後（画面の続きを覚える前）に、アプリをいきなり止める
+    #（2026-12-02 の試験で、Android がカメラを開いた1.6秒後に日報アプリを止め「app died, no saved state」になったのと同じ形。
+    #  force-stop と違い、カメラが写真を書き込む許可は残る）
+    adb shell "kill -9 \$(pidof $APP)"
+  fi
+  cat out/cam-$K-$CASE-click.txt
   grep -q '^CLICKED' out/cam-$K-$CASE-click.txt || { SUM="$SUM $CASE=押せない"; RC=21; continue; }
-  sleep 5
+  [ $CASE = nosave ] || sleep 5
   if [ $CASE = recreate ]; then
     # カメラを開いているあいだに表示の設定（夜の表示）を変えて、裏にある日報の画面を Android に作り直させる
     sleep 3; echo "  前の画面: $(top)"
     adb shell cmd uimode night yes; sleep 3
+  fi
+  if [ $CASE = nosave ]; then
+    # カメラが前に出たらすぐ、日報アプリを落とす（2026-12-02 の試験で、Android が「画面の続きを覚える前」に日報アプリを止めたのと同じ形）
+    sleep 2
+    echo "  落としたあと PID=$(adb shell pidof $APP | tr -d '\r')（前は $P0）"
   fi
   if [ $CASE = kill ]; then
     sleep 3; echo "  前の画面: $(top)"
@@ -84,7 +100,11 @@ for CASE in normal recreate kill recreate recreate kill recreate recreate; do
     echo "  止めたあと PID=$(adb shell pidof $APP | tr -d '\r')（前は $P0）"
   fi
   adb exec-out screencap -p > out/cam-$K-$CASE-1.png
-  if ! shoot; then
+  if [ $CASE = nosave ]; then
+    shoot; echo "  カメラのあとの画面: $(top)"
+    # 戻る先が無いのでホームに戻っている。ハジメさんがアプリを開き直すのと同じように開く
+    adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 12
+  elif ! shoot; then
     # カメラから戻ったあと、日報の画面が見えなくなった：落ちたのか、閉じられたのかを Android の記録で確かめる
     adb logcat -d > out/cam-$K-$CASE-logcat.txt
     echo "---- 落ちた記録 ----"; grep -A 25 "FATAL EXCEPTION" out/cam-$K-$CASE-logcat.txt | head -60
@@ -101,7 +121,12 @@ for CASE in normal recreate kill recreate recreate kill recreate recreate; do
   grep -E "nippo-cam|ActivityTaskManager.*$APP" out/cam-$K-$CASE-logcat.txt | tail -20
   adb shell cmd uimode night no
   # 2) と 3) は、日報の画面が本当に作り直されたか（アプリの記録「作り直した」）も確かめる。作り直されていなければ試験が成り立たない
-  if [ $CASE != normal ] && ! grep -q "nippo-cam.*作り直した" out/cam-$K-$CASE-logcat.txt; then SUM="$SUM $CASE=作り直しが起きず試験不成立"; RC=24
+  # nosave：画面の続きを覚える前に落ちたなら「前回の写真」で、覚えたあとに落ちたなら「作り直した」で写真を渡しているはず（どちらで渡したかも出す）
+  NS=""; grep -q "Force removing ActivityRecord{[^}]*$APP/.MainActivity t$TASK[ }].*no saved state" out/cam-$K-$CASE-logcat.txt && NS="（画面の続きを覚える前に消された）"
+  if [ $CASE = nosave ] && grep -q "nippo-cam.*前回の写真.*ページに渡す" out/cam-$K-$CASE-logcat.txt; then grep -q '^PASS' out/cam-$K-$CASE-check.txt && SUM="$SUM nosave=合格・前回の写真から$NS" || { SUM="$SUM nosave=不合格$NS"; RC=23; }
+  elif [ $CASE = nosave ] && grep -q "nippo-cam.*作り直した" out/cam-$K-$CASE-logcat.txt; then grep -q '^PASS' out/cam-$K-$CASE-check.txt && SUM="$SUM nosave=合格・作り直しから$NS" || { SUM="$SUM nosave=不合格$NS"; RC=23; }
+  elif [ $CASE = nosave ]; then SUM="$SUM nosave=写真を渡せなかった$NS"; RC=25
+  elif [ $CASE != normal ] && [ $CASE != nosave ] && ! grep -q "nippo-cam.*作り直した" out/cam-$K-$CASE-logcat.txt; then SUM="$SUM $CASE=作り直しが起きず試験不成立"; RC=24
   elif grep -q '^PASS' out/cam-$K-$CASE-check.txt; then SUM="$SUM $CASE=合格"; else SUM="$SUM $CASE=不合格"; RC=23; fi
 done
 echo "結果:$SUM"
