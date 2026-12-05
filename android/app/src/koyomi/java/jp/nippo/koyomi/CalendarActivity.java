@@ -213,7 +213,13 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             fortune.setTextColor(Ui.PRIMARY);
         } else {
             int[] r = Shichu.daily(ch, d);
-            fortune.setText("あなたの運勢 " + Shichu.dailyText(ch, d) + " ›");
+            // ◎○△ は小さく見えやすいので、少し大きくする
+            android.text.SpannableStringBuilder ft = new android.text.SpannableStringBuilder("あなたの運勢 ");
+            int a = ft.length();
+            ft.append(Shichu.MARK[r[1]]);
+            ft.setSpan(new android.text.style.RelativeSizeSpan(1.4f), a, ft.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ft.append(" ").append(Shichu.TSUHEN[r[0]]).append("（").append(Shichu.TSUHEN_MEAN[r[0]]).append("） ›");
+            fortune.setText(ft);
             fortune.setTextColor(FortuneActivity.MARK_COLOR[r[1]]);
         }
         moon.setAge(Koyomi.moonAge(d));
