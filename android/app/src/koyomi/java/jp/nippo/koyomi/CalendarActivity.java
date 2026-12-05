@@ -240,7 +240,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             for (String k : ky) span(sb, k + " ", 0xFF757575, false);
         }
         sb.append("\n").append(Ui.lunarText(d)).append("　").append(Koyomi.kanshiName(d)).append("の日");
-        sb.append("\n").append(moonText(d)).append("　（押すと言葉の意味）");
+        sb.append("\n").append(moonText(d));
+        span(sb, "\n押すと言葉の意味 ›", Ui.PRIMARY, false);
         return sb;
     }
 
