@@ -32,6 +32,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     private int year, month, selected;
     private MonthView mv;
     private TextView title, dayHead, daySub;
+    private MoonView moon;
     private LinearLayout dayList;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -54,8 +55,10 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         bar.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
         TextView prev = Ui.barButton(this, "◀");
         prev.setOnClickListener(v -> onSwipe(-1));
-        title = Ui.bold(this, "", 21, Color.WHITE);
+        title = Ui.bold(this, "", 20, Color.WHITE);
         title.setGravity(Gravity.CENTER);
+        title.setMaxLines(2);
+        title.setLineSpacing(0, 0.9f);
         title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
         title.setOnClickListener(v -> pickDate());
         TextView next = Ui.barButton(this, "▶");
@@ -78,7 +81,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
 
         mv = new MonthView(this);
         mv.setListener(this);
-        root.addView(mv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 64));
+        root.addView(mv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 56));
 
         // 下：選んだ日の情報と予定
         LinearLayout panel = new LinearLayout(this);
@@ -87,32 +90,45 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 4));
+        head.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 2));
+        // 月の形（押すと、その月の満ち欠けの一覧）
+        moon = new MoonView(this);
+        moon.setContentDescription("月の満ち欠け");
+        moon.setOnClickListener(v -> startActivity(new Intent(this, MoonActivity.class).putExtra(MoonActivity.EXTRA_DAY, selected)));
+        head.addView(moon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
         LinearLayout heads = new LinearLayout(this);
         heads.setOrientation(LinearLayout.VERTICAL);
+        heads.setPadding(Ui.dp(this, 10), 0, 0, 0);
         dayHead = Ui.bold(this, "", 19, Ui.SUB);
         daySub = Ui.text(this, "", 14, Ui.SUB);
         heads.addView(dayHead);
         heads.addView(daySub);
+        // 押すと、暦の言葉の意味
+        heads.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         head.addView(heads, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        panel.addView(head);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        btns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
         // 長押しを知らなくても使えるように、同じ選択肢を釦でも出す
         TextView menu = Ui.button(this, "休み・アラーム", Color.WHITE, Ui.PRIMARY);
         menu.setTextSize(14);
         menu.setOnClickListener(v -> onDayLongPress(selected));
-        head.addView(menu);
+        btns.addView(menu, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         TextView add = Ui.button(this, "＋予定", Ui.PRIMARY, Color.WHITE);
+        add.setTextSize(14);
         add.setOnClickListener(v -> newEvent(selected));
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         al.leftMargin = Ui.dp(this, 6);
-        head.addView(add, al);
-        panel.addView(head);
+        btns.addView(add, al);
+        panel.addView(btns);
         ScrollView sv = new ScrollView(this);
         dayList = new LinearLayout(this);
         dayList.setOrientation(LinearLayout.VERTICAL);
         dayList.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 10));
         sv.addView(dayList);
         panel.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 36));
+        root.addView(panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
         setContentView(root);
 
         selected = getIntent().getIntExtra(EXTRA_DAY, EventRepo.today());
@@ -157,9 +173,14 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     }
 
     private void refresh() {
-        title.setText(year + "年" + month + "月");
+        // 幅の狭いスマホでも崩れないように、上に小さく「2026年」、下に大きく「12月」
+        android.text.SpannableStringBuilder tt = new android.text.SpannableStringBuilder(year + "年\n" + month + "月");
+        tt.setSpan(new android.text.style.RelativeSizeSpan(0.62f), 0, String.valueOf(year).length() + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setText(tt);
         mv.setMonth(year, month, Store.mondayFirst(this), Store.rokuyoMode(this), Store.showLunar(this), Store.textSize(this));
         mv.setSelected(selected);
+        mv.setNotes(Store.showKichi(this), Store.showKyo(this), Store.showMoon(this), Store.showSekki(this));
+        mv.setOffLabels(Store.offLabels(this));
         final int from = mv.firstDay(), to = mv.lastDay(), seq = ++loadSeq;
         final Set<Integer> off = Store.offDays(this);
         mv.setData(events, off);
@@ -179,12 +200,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         int d = selected;
         dayHead.setText(Ui.md(d));
         dayHead.setTextColor(Ui.dayColor(d));
-        StringBuilder sb = new StringBuilder();
-        sb.append(Koyomi.ROKUYO[Koyomi.rokuyo(d)]).append("　").append(Ui.lunarText(d));
-        String hol = Koyomi.holiday(d);
-        if (hol != null) sb.insert(0, hol + "　");
-        if (Store.offDays(this).contains(d)) sb.append("　［自分の休み］");
-        daySub.setText(sb.toString());
+        daySub.setText(dayInfo(d));
+        moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
         if (!EventRepo.canRead(this)) {
             TextView t = Ui.text(this, "予定を出すには、カレンダーの許可が要ります（ここを押す）", 15, MonthView.RED);
@@ -204,6 +221,45 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             return;
         }
         for (EventRepo.Ev e : list) dayList.addView(eventRow(e));
+    }
+
+    /** その日の暦：祝日・二十四節気・六曜・吉日・凶日・旧暦・干支・月齢・自分の休み */
+    private CharSequence dayInfo(int d) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        String hol = Koyomi.holiday(d);
+        if (hol != null) span(sb, hol + "　", MonthView.RED, true);
+        String sk = Koyomi.sekki(d);
+        if (sk != null) span(sb, sk + "　", 0xFF2E7D32, true);
+        int rk = Koyomi.rokuyo(d);
+        span(sb, Koyomi.ROKUYO[rk], rk == 0 ? MonthView.TAIAN : Ui.SUB, rk == 0);
+        if (Store.offDays(this).contains(d)) span(sb, "　［" + Store.offLabel(this, d) + "］", 0xFF2E7D32, true);
+        java.util.List<String> ki = Koyomi.kichijitsu(d), ky = Koyomi.kyojitsu(d);
+        if (!ki.isEmpty() || !ky.isEmpty()) {
+            sb.append("\n");
+            for (String k : ki) span(sb, k + " ", k.equals("天赦日") ? 0xFFE65100 : 0xFFB8860B, true);
+            for (String k : ky) span(sb, k + " ", 0xFF757575, false);
+        }
+        sb.append("\n").append(Ui.lunarText(d)).append("　").append(Koyomi.kanshiName(d)).append("の日");
+        sb.append("\n").append(moonText(d));
+        span(sb, "\n押すと言葉の意味 ›", Ui.PRIMARY, false);
+        return sb;
+    }
+
+    static String moonText(int d) {
+        StringBuilder sb = new StringBuilder();
+        int[] ph = Koyomi.phaseOn(d);
+        sb.append(String.format(java.util.Locale.JAPAN, "月齢 %.1f", Koyomi.moonAge(d)));
+        if (ph != null) sb.append(String.format(java.util.Locale.JAPAN, "・%s（%d:%02d）", Koyomi.PHASE_NAME[ph[0]], ph[1], ph[2]));
+        int[] nx = MoonDraw.nextPhase(d);
+        if (nx != null) sb.append("・").append(Koyomi.PHASE_NAME[nx[0]]).append("まで").append(nx[1]).append("日");
+        return sb.toString();
+    }
+
+    private static void span(android.text.SpannableStringBuilder sb, String t, int color, boolean bold) {
+        int a = sb.length();
+        sb.append(t);
+        sb.setSpan(new android.text.style.ForegroundColorSpan(color), a, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (bold) sb.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), a, sb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     private View eventRow(EventRepo.Ev e) {
@@ -280,25 +336,49 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         Set<Integer> offs = Store.offDays(this);
         for (Alarm a : Store.alarms(this)) if (a.enabled && a.days != 0 && a.skipReason(dayNo, offs) == null) ringing.add(a);
         List<String> items = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
         items.add("予定を足す");
-        items.add(off ? "「自分の休み」の印を消す" : "「自分の休み」にする（アラームを鳴らさない）");
-        if (!ringing.isEmpty()) items.add("この日だけアラームを休む（" + ringing.size() + "件）");
+        acts.add(() -> newEvent(dayNo));
+        if (off) {
+            String lb = Store.offLabel(this, dayNo);
+            items.add("「" + lb + "」の印を消す");
+            acts.add(() -> { Store.setOffDay(this, dayNo, false); offChanged("休みの印を消しました"); });
+        } else {
+            items.add("休みにする（有給・会社の休みなど）");
+            acts.add(() -> chooseOffKind(dayNo));
+        }
+        items.add("休みをまとめて登録する（年末年始・GW など）");
+        acts.add(() -> startActivity(new Intent(this, OffDaysActivity.class).putExtra(OffDaysActivity.EXTRA_DAY, dayNo)));
+        if (!ringing.isEmpty()) {
+            items.add("この日だけアラームを休む（" + ringing.size() + "件）");
+            acts.add(() -> {
+                for (Alarm a : ringing) { a.skipOnce = dayNo; Store.putAlarm(this, a); }
+                AlarmScheduler.rescheduleAll(this);
+                Toast.makeText(this, Ui.md(dayNo) + "はアラームを鳴らしません", Toast.LENGTH_LONG).show();
+            });
+        }
         new AlertDialog.Builder(this)
                 .setTitle(Ui.md(dayNo))
-                .setItems(items.toArray(new String[0]), (dlg, which) -> {
-                    if (which == 0) newEvent(dayNo);
-                    else if (which == 1) {
-                        Store.setOffDay(this, dayNo, !off);
-                        AlarmScheduler.rescheduleAll(this);
-                        MonthWidget.updateAll(this);
-                        Toast.makeText(this, off ? "休みの印を消しました" : "休みにしました。この日はアラームが鳴りません（設定で変えられます）", Toast.LENGTH_LONG).show();
-                        refresh();
-                    } else {
-                        for (Alarm a : ringing) { a.skipOnce = dayNo; Store.putAlarm(this, a); }
-                        AlarmScheduler.rescheduleAll(this);
-                        Toast.makeText(this, Ui.md(dayNo) + "はアラームを鳴らしません", Toast.LENGTH_LONG).show();
-                    }
+                .setItems(items.toArray(new String[0]), (dlg, which) -> acts.get(which).run())
+                .show();
+    }
+
+    /** 休みの種類を選んで、その日を休みにする */
+    private void chooseOffKind(int dayNo) {
+        List<String> kinds = Store.offKinds(this);
+        new AlertDialog.Builder(this).setTitle(Ui.md(dayNo) + "の休みの種類")
+                .setItems(kinds.toArray(new String[0]), (d, w) -> {
+                    Store.setOffDays(this, Collections.singletonList(dayNo), true, kinds.get(w));
+                    offChanged(Ui.md(dayNo) + "を「" + kinds.get(w) + "」にしました。この日はアラームが鳴りません（アラームの設定で変えられます）");
                 }).show();
+    }
+
+    private void offChanged(String msg) {
+        AlarmScheduler.rescheduleAll(this);
+        MonthWidget.updateAll(this);
+        TodayWidget.updateAll(this);
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        refresh();
     }
 
     @Override

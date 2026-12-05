@@ -48,14 +48,27 @@ public class TodayWidget extends AppWidgetProvider {
         int rk = Koyomi.rokuyo(d);
         v.setTextViewText(R.id.rokuyo, Koyomi.ROKUYO[rk]);
         v.setTextColor(R.id.rokuyo, rk == 0 ? MonthView.TAIAN : rk == 5 ? 0xFF757575 : 0xFF8D6E63);
-        v.setTextViewText(R.id.lunar, Ui.lunarText(d));
+        double age = Koyomi.moonAge(d);
+        int[] ph = Koyomi.phaseOn(d);
+        v.setTextViewText(R.id.lunar, Ui.lunarText(d).replace("旧暦", "旧") + "\n" + (ph != null ? Koyomi.PHASE_NAME[ph[0]] : String.format(java.util.Locale.JAPAN, "月齢%.1f", age)));
+        v.setImageViewBitmap(R.id.moon, MoonDraw.bitmap(Math.round(22 * c.getResources().getDisplayMetrics().density), age));
         String hol = Koyomi.holiday(d);
+        String sk = Store.showSekki(c) ? Koyomi.sekki(d) : null;
         boolean off = Store.offDays(c).contains(d);
-        if (hol != null || off) {
+        StringBuilder top = new StringBuilder();
+        if (hol != null) top.append(hol);
+        if (sk != null) top.append(top.length() > 0 ? "・" : "").append(sk);
+        if (off) top.append(top.length() > 0 ? "・" : "").append(Store.offLabel(c, d));
+        if (top.length() > 0) {
             v.setViewVisibility(R.id.holiday, View.VISIBLE);
-            v.setTextViewText(R.id.holiday, hol != null ? hol + (off ? "・自分の休み" : "") : "自分の休み");
+            v.setTextViewText(R.id.holiday, top.toString());
             v.setTextColor(R.id.holiday, hol != null ? MonthView.RED : 0xFF2E7D32);
         } else v.setViewVisibility(R.id.holiday, View.GONE);
+        StringBuilder kb = new StringBuilder();
+        if (Store.showKichi(c)) for (String k : Koyomi.kichijitsu(d)) kb.append(kb.length() > 0 ? "・" : "★ ").append(k);
+        if (Store.showKyo(c)) for (String k : Koyomi.kyojitsu(d)) kb.append(kb.length() > 0 ? "・" : "").append(k);
+        if (kb.length() > 0) { v.setViewVisibility(R.id.kichi, View.VISIBLE); v.setTextViewText(R.id.kichi, kb.toString()); }
+        else v.setViewVisibility(R.id.kichi, View.GONE);
 
         v.setTextViewText(R.id.alarm, alarmText(c));
 
@@ -116,6 +129,7 @@ public class TodayWidget extends AppWidgetProvider {
             int tm = t + 1;
             if ((a.days & (1 << Koyomi.weekday(tm))) != 0) {
                 String r = a.skipReason(tm, Store.offDays(c));
+                if ("自分の休み".equals(r)) r = Store.offLabel(c, tm);
                 if (r != null) sb.append("\n明日は鳴りません（").append(r).append("）");
             }
         }

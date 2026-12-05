@@ -74,6 +74,19 @@ public final class Store {
     public static boolean showLunar(Context c) { return sp(c).getBoolean("show_lunar", false); }
     public static void setShowLunar(Context c, boolean v) { sp(c).edit().putBoolean("show_lunar", v).apply(); }
     /** 文字の大きさ：0=ふつう 1=大きめ 2=とても大きい */
+    /** 吉日（天赦日・一粒万倍日など）を出す */
+    public static boolean showKichi(Context c) { return sp(c).getBoolean("show_kichi", true); }
+    public static void setShowKichi(Context c, boolean v) { sp(c).edit().putBoolean("show_kichi", v).apply(); }
+    /** 凶日（不成就日・三隣亡）を出す */
+    public static boolean showKyo(Context c) { return sp(c).getBoolean("show_kyo", false); }
+    public static void setShowKyo(Context c, boolean v) { sp(c).edit().putBoolean("show_kyo", v).apply(); }
+    /** 月の満ち欠け（新月・上弦・満月・下弦）を出す */
+    public static boolean showMoon(Context c) { return sp(c).getBoolean("show_moon", true); }
+    public static void setShowMoon(Context c, boolean v) { sp(c).edit().putBoolean("show_moon", v).apply(); }
+    /** 二十四節気を出す */
+    public static boolean showSekki(Context c) { return sp(c).getBoolean("show_sekki", true); }
+    public static void setShowSekki(Context c, boolean v) { sp(c).edit().putBoolean("show_sekki", v).apply(); }
+
     public static int textSize(Context c) { return sp(c).getInt("text_size", 1); }
     public static void setTextSize(Context c, int v) { sp(c).edit().putInt("text_size", v).apply(); }
     /** 予定を出すカレンダー（空なら全部） */
@@ -92,9 +105,48 @@ public final class Store {
         return s;
     }
     public static void setOffDay(Context c, int dayNo, boolean off) {
+        setOffDays(c, java.util.Collections.singletonList(dayNo), off, null);
+    }
+
+    /** まとめて休みにする／消す。label は休みの種類（有給・年末年始・GW など。null なら変えない） */
+    public static void setOffDays(Context c, java.util.Collection<Integer> days, boolean off, String label) {
         Set<String> s = new HashSet<>(sp(c).getStringSet("off_days", new HashSet<>()));
-        if (off) s.add(String.valueOf(dayNo)); else s.remove(String.valueOf(dayNo));
-        sp(c).edit().putStringSet("off_days", s).apply();
+        JSONObject labels;
+        try { labels = new JSONObject(sp(c).getString("off_labels", "{}")); } catch (JSONException e) { labels = new JSONObject(); }
+        for (int d : days) {
+            String k = String.valueOf(d);
+            if (off) {
+                s.add(k);
+                if (label != null) { try { labels.put(k, label); } catch (JSONException ignore) { } }
+            } else { s.remove(k); labels.remove(k); }
+        }
+        sp(c).edit().putStringSet("off_days", s).putString("off_labels", labels.toString()).apply();
+    }
+
+    /** 休みの種類（付けていなければ「休み」） */
+    public static String offLabel(Context c, int dayNo) {
+        try { return new JSONObject(sp(c).getString("off_labels", "{}")).optString(String.valueOf(dayNo), "休み"); }
+        catch (JSONException e) { return "休み"; }
+    }
+
+    /** 全部の休みの種類（日の番号→種類） */
+    public static java.util.Map<Integer, String> offLabels(Context c) {
+        java.util.Map<Integer, String> m = new java.util.HashMap<>();
+        JSONObject o;
+        try { o = new JSONObject(sp(c).getString("off_labels", "{}")); } catch (JSONException e) { o = new JSONObject(); }
+        for (int d : offDays(c)) m.put(d, o.optString(String.valueOf(d), "休み"));
+        return m;
+    }
+
+    /** 休みの種類の選択肢（自分で足した種類も覚える） */
+    public static java.util.List<String> offKinds(Context c) {
+        java.util.List<String> l = new ArrayList<>(Arrays.asList("有給", "会社の休み", "年末年始", "GW", "夏休み", "振替休日", "休み"));
+        for (String x : sp(c).getString("off_kinds_extra", "").split("\n")) if (!x.isEmpty() && !l.contains(x)) l.add(l.size() - 1, x);
+        return l;
+    }
+    public static void addOffKind(Context c, String k) {
+        String cur = sp(c).getString("off_kinds_extra", "");
+        if (!offKinds(c).contains(k)) sp(c).edit().putString("off_kinds_extra", cur.isEmpty() ? k : cur + "\n" + k).apply();
     }
 
     // ───────── アラーム ─────────

@@ -105,6 +105,7 @@ public class MonthWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.title, y + "年" + mo + "月");
         boolean monFirst = Store.mondayFirst(c);
         int rokuyoMode = Store.rokuyoMode(c);
+        boolean showMoon = Store.showMoon(c);
         String[] wd = monFirst ? new String[]{"月", "火", "水", "木", "金", "土", "日"} : new String[]{"日", "月", "火", "水", "木", "金", "土"};
         int[] wIds = {R.id.w0, R.id.w1, R.id.w2, R.id.w3, R.id.w4, R.id.w5, R.id.w6};
         for (int i = 0; i < 7; i++) {
@@ -134,8 +135,14 @@ public class MonthWidget extends AppWidgetProvider {
             SpannableStringBuilder sb = new SpannableStringBuilder();
             int s0 = sb.length();
             sb.append(String.valueOf(ymd[2]));
+            int[] phase = showMoon ? Koyomi.phaseOn(d) : null;
             sb.setSpan(new ForegroundColorSpan(d == today ? 0xFFFFFFFF : col), s0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             sb.setSpan(new StyleSpan(Typeface.BOLD), s0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (phase != null) {
+                int sm = sb.length();
+                sb.append(new String[]{"🌑", "🌓", "🌕", "🌗"}[phase[0]]);
+                sb.setSpan(new RelativeSizeSpan(0.7f), sm, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             // 2行目：祝日の名前（赤）か六曜
             String sub = null;
             int subCol = 0xFF8D6E63;

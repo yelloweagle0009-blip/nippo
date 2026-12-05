@@ -299,6 +299,7 @@ public class AlarmEditActivity extends Activity {
         }
         for (int d = t; d < t + 14; d++) {
             String r = a.skipReason(d, off);
+            if ("自分の休み".equals(r)) r = Store.offLabel(this, d);
             boolean ring = r == null;
             if (d == t && ring) {
                 // 今日の時刻を過ぎていれば今日は鳴らない

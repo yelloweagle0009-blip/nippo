@@ -33,8 +33,12 @@ public class MonthView extends View {
     private int rokuyoMode;
     private boolean showLunar;
     private float scale = 1f;
+    private boolean showKichi = true, showKyo = false, showMoon = true, showSekki = true;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private Set<Integer> offDays = Collections.emptySet();
+    private Map<Integer, String> offLabels = Collections.emptyMap();
+    /** 休みの登録画面で選んでいる日 */
+    private Set<Integer> picked = Collections.emptySet();
     private Listener listener;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final GestureDetector gd;
@@ -77,7 +81,38 @@ public class MonthView extends View {
         invalidate();
     }
 
+    /** 暦注の出し方（設定） */
+    public void setNotes(boolean kichi, boolean kyo, boolean moon, boolean sekki) {
+        showKichi = kichi; showKyo = kyo; showMoon = moon; showSekki = sekki; invalidate();
+    }
+
+    /** 吉日の短い呼び名（マスに入るように） */
+    static String shortKichi(String k) {
+        switch (k) {
+            case "天赦日": return "天赦";
+            case "一粒万倍日": return "万倍";
+            case "己巳の日": return "己巳";
+            case "巳の日": return "巳";
+            case "寅の日": return "寅";
+            case "甲子の日": return "甲子";
+            case "不成就日": return "不成就";
+            case "三隣亡": return "三隣亡";
+        }
+        return k;
+    }
+
     public void setData(Map<Integer, List<EventRepo.Ev>> ev, Set<Integer> off) { events = ev; offDays = off; invalidate(); }
+    public void setOffLabels(Map<Integer, String> m) { offLabels = m; invalidate(); }
+    public void setPicked(Set<Integer> s) { picked = s; invalidate(); }
+
+    /** 休みの種類を、マスの隅に入る長さ（2文字）に */
+    static String offShort(String label) {
+        if (label == null || label.isEmpty() || label.equals("休み")) return "休";
+        if (label.equals("年末年始")) return "年末";
+        if (label.equals("会社の休み")) return "会社";
+        return label.length() > 2 ? label.substring(0, 2) : label;
+    }
+
     public void setSelected(int d) { selected = d; invalidate(); }
     public int firstDay() { return firstDay; }
     public int lastDay() { return firstDay + rows() * 7 - 1; }
@@ -138,6 +173,16 @@ public class MonthView extends View {
         if (hol != null) { p.setColor(HOLBG); cv.drawRect(x, y, x + cw, y + ch, p); }
         if (off) { p.setColor(OFF); cv.drawRect(x, y, x + cw, y + ch, p); }
         if (d == selected) { p.setColor(SEL); cv.drawRect(x, y, x + cw, y + ch, p); }
+        if (picked.contains(d)) {
+            p.setColor(0x5542A5F5);
+            cv.drawRect(x, y, x + cw, y + ch, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.5f * dp);
+            p.setColor(0xFF1E88E5);
+            cv.drawRect(x + 1.5f * dp, y + 1.5f * dp, x + cw - 1.5f * dp, y + ch - 1.5f * dp, p);
+            p.setStyle(Paint.Style.FILL);
+            p.setStrokeWidth(1);
+        }
         float pad = 3 * dp;
         // 日付
         int color = (wday == 0 || hol != null) ? RED : wday == 6 ? BLUE : INK;
@@ -157,6 +202,14 @@ public class MonthView extends View {
             p.setColor(inMonth ? color : (color & 0x00FFFFFF) | 0x66000000);
         }
         cv.drawText(num, nx, ny, p);
+        // 月相（新月・上弦・満月・下弦）の日は、日付の右に月の形
+        if (showMoon) {
+            int[] ph = Koyomi.phaseOn(d);
+            if (ph != null) {
+                float r = numSize * 0.36f;
+                MoonDraw.draw(cv, nx + p.measureText(num) + 3 * dp + r, ny - numSize * 0.36f, r, ph[0] * MoonDraw.SYNODIC / 4);
+            }
+        }
         // 六曜（右上）
         int rk = Koyomi.rokuyo(d);
         boolean showRk = rokuyoMode == 0 || (rokuyoMode == 1 && (rk == 0 || rk == 5));
@@ -179,6 +232,29 @@ public class MonthView extends View {
             cv.drawText(fit(hol, cw - 2 * pad), x + pad, cursor + small, p);
             cursor += small + 1.5f * dp;
         }
+        if (showSekki && hol == null) {
+            String sk = Koyomi.sekki(d);
+            if (sk != null) {
+                p.setColor(inMonth ? 0xFF2E7D32 : 0x662E7D32);
+                cv.drawText(sk, x + pad, cursor + small, p);
+                cursor += small + 1.5f * dp;
+            }
+        }
+        if (showKichi || showKyo) {
+            StringBuilder kb = new StringBuilder();
+            if (showKichi) for (String k : Koyomi.kichijitsu(d)) { if (kb.length() > 0) kb.append("・"); kb.append(shortKichi(k)); }
+            int kichiLen = kb.length();
+            if (showKyo) for (String k : Koyomi.kyojitsu(d)) { if (kb.length() > 0) kb.append("・"); kb.append(shortKichi(k)); }
+            if (kb.length() > 0) {
+                boolean tensha = showKichi && Koyomi.kichijitsu(d).contains("天赦日");
+                p.setColor(kichiLen > 0 ? (tensha ? 0xFFE65100 : 0xFFB8860B) : 0xFF757575);
+                if (!inMonth) p.setColor((p.getColor() & 0x00FFFFFF) | 0x66000000);
+                if (tensha) p.setTypeface(Typeface.DEFAULT_BOLD);
+                cv.drawText(fit(kb.toString(), cw - 2 * pad), x + pad, cursor + small, p);
+                p.setTypeface(Typeface.DEFAULT);
+                cursor += small + 1.5f * dp;
+            }
+        }
         if (showLunar) {
             int[] lu = Koyomi.lunar(d);
             p.setColor(GRAY);
@@ -189,7 +265,8 @@ public class MonthView extends View {
         if (off) {
             p.setColor(0xFF2E7D32);
             p.setTypeface(Typeface.DEFAULT_BOLD);
-            cv.drawText("休", x + cw - pad - p.measureText("休"), y + ch - pad, p);
+            String os = offShort(offLabels.get(d));
+            cv.drawText(os, x + cw - pad - p.measureText(os), y + ch - pad, p);
             p.setTypeface(Typeface.DEFAULT);
         }
         // 予定（色の帯＋題名）

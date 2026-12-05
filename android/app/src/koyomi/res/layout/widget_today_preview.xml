@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ホーム画面に置くときの見本（今日） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="84dp"
+        android:orientation="vertical" android:gravity="center_horizontal" android:paddingEnd="10dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12月 水曜日"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#616161" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16"
+            android:textSize="40sp" android:textStyle="bold" android:includeFontPadding="false" android:textColor="#212121" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="赤口"
+            android:textSize="14sp" android:textStyle="bold" android:textColor="#8D6E63" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="★ 天赦日"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="⏰ 明日 6:00"
+            android:textSize="14sp" android:textStyle="bold" android:textColor="#00796B" android:paddingTop="2dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="● 10:00 予定"
+            android:textSize="14sp" android:textColor="#212121" android:paddingTop="2dp" android:maxLines="1" />
+    </LinearLayout>
+</LinearLayout>

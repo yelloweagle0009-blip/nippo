@@ -238,6 +238,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-out-koyomi, path: out }
+      - name: 試験の画面を確かめ用の枝（koyomi-shots）に置く（main 以外のときだけ。画面を目で確かめるため）
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          cd out
+          git init -q && git checkout -q -b koyomi-shots
+          git add ./*.png
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "こよみの試験の画面 [skip ci]"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" koyomi-shots
   release-koyomi:
     needs: [build, test-koyomi]
     if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない
