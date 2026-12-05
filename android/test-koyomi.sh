@@ -220,33 +220,33 @@ shot 21-offdays-saved
 has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
-# 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
-sleep 1
-tap "\|設定$" || ng "「⚙」が押せない"
-sleep 2
-shot 14-settings
+# 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
 for W in "月のカレンダーを置く" "今日（予定・アラーム）を置く"; do
+  N=$((N+1))
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity >/dev/null
+  sleep 2
+  tap "\|設定$" || ng "「⚙」が押せない"
+  sleep 2
+  [ $N = 1 ] && shot 14-settings
   tap "$W" || ng "「$W」が押せない"
   sleep 3
-  N=$((N+1)); shot "15p-pin-$N-dialog"
-  dump; cp out/ui.xml "out/ui-pin-$N.xml"
+  shot "15p-pin-$N-dialog"
   tap "(?i)^(add|追加|ホーム画面に追加|add to home screen|add automatically)" || ng "ウィジェットを置く確認が出ない（$W）"
-  sleep 3
+  sleep 4
   shot "15p-pin-$N-after"
 done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
-# ホーム画面の次のページ（大きい月のウィジェットはそちらに置かれることがある）
 adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
 shot 15b-home-widgets-2
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
-echo "---- ウィジェットの登録（dumpsys appwidget のこよみの部分）"; grep -B2 -A12 "jp.nippo.koyomi" out/dumpsys-appwidget.txt | head -80
-grep -c "$P" out/dumpsys-appwidget.txt
-grep -q "MonthWidget" out/dumpsys-appwidget.txt || ng "月のウィジェットが置かれていない"
-grep -q "TodayWidget" out/dumpsys-appwidget.txt || ng "今日のウィジェットが置かれていない"
+# 「置かれたウィジェット」（Widgets: の欄）だけを見る（Providers: の欄は、置かなくても載るので見ない）
+sed -n '/^ *Widgets:/,/^ *Hosts:/p' out/dumpsys-appwidget.txt > out/placed-widgets.txt
+echo "---- 置かれたウィジェット"; grep -E "provider=|ProviderId" out/placed-widgets.txt | head -20
+grep -q "MonthWidget" out/placed-widgets.txt || ng "月のウィジェットが置かれていない"
+grep -q "TodayWidget" out/placed-widgets.txt || ng "今日のウィジェットが置かれていない"
 
 # 落ちた記録
 adb logcat -d -b crash > out/crash.txt
