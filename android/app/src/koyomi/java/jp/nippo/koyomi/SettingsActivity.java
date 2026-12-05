@@ -47,6 +47,14 @@ public class SettingsActivity extends Activity {
         sv.addView(f);
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
+        f.addView(head("ウィジェット（ホーム画面に置く）"));
+        TextView wm = Ui.button(this, "月のカレンダーを置く", Color.WHITE, Ui.PRIMARY);
+        wm.setOnClickListener(v -> pin(MonthWidget.class));
+        f.addView(wm);
+        TextView wt = Ui.button(this, "今日（予定・アラーム）を置く", Color.WHITE, Ui.PRIMARY);
+        wt.setOnClickListener(v -> pin(TodayWidget.class));
+        f.addView(wt, Ui.lp(this, 8));
+
         f.addView(head("週のはじまり"));
         f.addView(radios(new String[]{"日曜", "月曜"}, Store.mondayFirst(this) ? 1 : 0, i -> Store.setMondayFirst(this, i == 1)));
 
@@ -87,14 +95,6 @@ public class SettingsActivity extends Activity {
         TextView cals = Ui.button(this, "出すカレンダーを選ぶ", Color.WHITE, Ui.PRIMARY);
         cals.setOnClickListener(v -> pickCalendars());
         f.addView(cals);
-
-        f.addView(head("ウィジェット（ホーム画面に置く）"));
-        TextView wm = Ui.button(this, "月のカレンダーを置く", Color.WHITE, Ui.PRIMARY);
-        wm.setOnClickListener(v -> pin(MonthWidget.class));
-        f.addView(wm);
-        TextView wt = Ui.button(this, "今日（予定・アラーム）を置く", Color.WHITE, Ui.PRIMARY);
-        wt.setOnClickListener(v -> pin(TodayWidget.class));
-        f.addView(wt, Ui.lp(this, 8));
 
         f.addView(head("祝日"));
         holInfo = Ui.text(this, "", 14, Ui.SUB);
