@@ -15,9 +15,9 @@ dump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat
 tap(){
   for k in 1 2 3 4 5 6 7; do
     dump
-    XY=$(python3 - "$1" <<'EOF'
+    XY=$(python3 - "$1" "$SH" <<'EOF'
 import re,sys
-pat=re.compile(sys.argv[1])
+pat=re.compile(sys.argv[1]); SH=int(sys.argv[2])
 x=open('out/ui.xml',encoding='utf-8').read()
 for m in re.finditer(r'<node [^>]*>',x):
     n=m.group(0)
@@ -25,17 +25,20 @@ for m in re.finditer(r'<node [^>]*>',x):
     s=(t.group(1) if t else '')+'|'+(d.group(1) if d else '')
     if pat.search(s):
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
-        x1,y1,x2,y2=map(int,b.groups()); print((x1+x2)//2,(y1+y2)//2); break
+        x1,y1,x2,y2=map(int,b.groups())
+        # 画面の端に少しだけ見えている部品は押し損ねるので、もっと見える所まで動かしてから押す
+        if y2 - y1 < 16: continue
+        print((x1+x2)//2,(y1+y2)//2); break
 EOF
 )
     if [ -n "$XY" ]; then adb shell input tap $XY; echo "押した：$1 ($XY)"; return 0; fi
-    adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 400; sleep 1
+    adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2
   done
   echo "見つからない：$1"; return 1
 }
 has(){ dump; grep -q -E "$1" out/ui.xml; }
 # 見つからなければ下へ動かして探す（最大4回）
-has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 400; sleep 1; done; return 1; }
+has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; return 1; }
 top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
 # 日の番号（ユリウス日）
 jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
