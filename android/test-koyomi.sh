@@ -22,7 +22,9 @@ x=open('out/ui.xml',encoding='utf-8').read()
 for m in re.finditer(r'<node [^>]*>',x):
     n=m.group(0)
     t=re.search(r' text="([^"]*)"',n); d=re.search(r'content-desc="([^"]*)"',n)
+    hi=re.search(r' hint="([^"]*)"',n)
     s=(t.group(1) if t else '')+'|'+(d.group(1) if d else '')
+    if hi and hi.group(1) and not (t and t.group(1)): s=hi.group(1)+'|'+(d.group(1) if d else '')   # 空の入力欄は、薄い字の説明（hint）で探す
     if pat.search(s):
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
         x1,y1,x2,y2=map(int,b.groups())
@@ -222,6 +224,31 @@ sleep 2
 shot 21-offdays-saved
 has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 9) 自分の占い（四柱推命）：生まれを入れる → 命式が MiniWebtool と同じ（壬戌 庚戌 丁亥 甲辰）・日主は丁・吉は木と火
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+tap "自分の占い" || ng "「自分の占い」が押せない"
+sleep 2
+fill(){ tap "$1" && adb shell input text "$2" && sleep 0.5; }
+fill "^年（例 1982）" 1982 || ng "生まれの「年」の欄が無い"
+fill "^月\\|" 10 || ng "生まれの「月」の欄が無い"
+fill "^日\\|" 31 || ng "生まれの「日」の欄が無い"
+fill "^時（0〜23）" 7 || ng "生まれの「時」の欄が無い"
+fill "^分\\|" 30 || ng "生まれの「分」の欄が無い"
+shot 22-birth
+tap "^決める" || ng "「決める」が押せない"
+sleep 2
+shot 23-fortune
+has "1982年10月31日 7:30 生まれ" || ng "生まれが保存されていない"
+has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
+has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
+shot 24-fortune-2
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+shot 25-calendar-fortune
+has "あなたの運勢 ◎ 印綬" || ng "2026/12/6 の運勢が「◎ 印綬」になっていない"
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
