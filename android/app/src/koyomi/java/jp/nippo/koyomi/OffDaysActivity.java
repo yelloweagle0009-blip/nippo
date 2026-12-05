@@ -90,7 +90,7 @@ public class OffDaysActivity extends Activity implements MonthView.Listener {
         ny.setOnClickListener(v -> presetNewYear());
         TextView gw = small("GW");
         gw.setOnClickListener(v -> presetGw());
-        TextView clear = small("選択を外す");
+        TextView clear = small("選び直す");
         clear.setOnClickListener(v -> { picked.clear(); lastTap = -1; refresh(); });
         // 1段目：期間を日付で選ぶ　2段目：年末年始・GW・選択を外す（狭い画面でも字が折り返さないように）
         f.addView(range, Ui.lp(this, 8));

@@ -57,9 +57,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         prev.setOnClickListener(v -> onSwipe(-1));
         title = Ui.bold(this, "", 20, Color.WHITE);
         title.setGravity(Gravity.CENTER);
-        title.setSingleLine(true);
-        // 幅の狭いスマホでも「2026年12月」を1行に収める（入らなければ字を小さくする）
-        if (Build.VERSION.SDK_INT >= 26) title.setAutoSizeTextTypeUniformWithConfiguration(12, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        title.setMaxLines(2);
+        title.setLineSpacing(0, 0.9f);
         title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
         title.setOnClickListener(v -> pickDate());
         TextView next = Ui.barButton(this, "▶");
@@ -174,7 +173,10 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     }
 
     private void refresh() {
-        title.setText(year + "年" + month + "月");
+        // 幅の狭いスマホでも崩れないように、上に小さく「2026年」、下に大きく「12月」
+        android.text.SpannableStringBuilder tt = new android.text.SpannableStringBuilder(year + "年\n" + month + "月");
+        tt.setSpan(new android.text.style.RelativeSizeSpan(0.62f), 0, String.valueOf(year).length() + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        title.setText(tt);
         mv.setMonth(year, month, Store.mondayFirst(this), Store.rokuyoMode(this), Store.showLunar(this), Store.textSize(this));
         mv.setSelected(selected);
         mv.setNotes(Store.showKichi(this), Store.showKyo(this), Store.showMoon(this), Store.showSekki(this));
