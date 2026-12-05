@@ -92,11 +92,12 @@ public class OffDaysActivity extends Activity implements MonthView.Listener {
         gw.setOnClickListener(v -> presetGw());
         TextView clear = small("選択を外す");
         clear.setOnClickListener(v -> { picked.clear(); lastTap = -1; refresh(); });
-        quick.addView(range, weight(2));
+        // 1段目：期間を日付で選ぶ　2段目：年末年始・GW・選択を外す（狭い画面でも字が折り返さないように）
+        f.addView(range, Ui.lp(this, 8));
         quick.addView(ny, weight(1));
         quick.addView(gw, weight(1));
-        f.addView(quick, Ui.lp(this, 8));
-        f.addView(clear, Ui.lp(this, 6));
+        quick.addView(clear, weight(1));
+        f.addView(quick, Ui.lp(this, 6));
         skipHol = new CheckBox(this);
         skipHol.setText("期間で選ぶとき、土日・祝日は選ばない（有給の日数を数えやすい）");
         skipHol.setTextSize(14);

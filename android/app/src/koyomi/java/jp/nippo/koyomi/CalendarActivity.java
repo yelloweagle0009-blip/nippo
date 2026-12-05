@@ -55,8 +55,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         bar.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
         TextView prev = Ui.barButton(this, "◀");
         prev.setOnClickListener(v -> onSwipe(-1));
-        title = Ui.bold(this, "", 21, Color.WHITE);
+        title = Ui.bold(this, "", 20, Color.WHITE);
         title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        // 幅の狭いスマホでも「2026年12月」を1行に収める（入らなければ字を小さくする）
+        if (Build.VERSION.SDK_INT >= 26) title.setAutoSizeTextTypeUniformWithConfiguration(12, 20, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
         title.setOnClickListener(v -> pickDate());
         TextView next = Ui.barButton(this, "▶");

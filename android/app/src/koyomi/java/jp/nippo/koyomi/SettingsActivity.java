@@ -133,7 +133,7 @@ public class SettingsActivity extends Activity {
 
     private RadioGroup radios(String[] items, int sel, IntCb cb) {
         RadioGroup g = new RadioGroup(this);
-        g.setOrientation(RadioGroup.HORIZONTAL);
+        g.setOrientation(items.length > 2 ? RadioGroup.VERTICAL : RadioGroup.HORIZONTAL);   // 3つ以上は縦に並べる（狭い画面ではみ出さないように）
         for (int i = 0; i < items.length; i++) {
             RadioButton r = new RadioButton(this);
             r.setText(items[i]);
