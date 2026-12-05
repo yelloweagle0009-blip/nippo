@@ -29,7 +29,7 @@ for m in re.finditer(r'<node [^>]*>',x):
 EOF
 )
     if [ -n "$XY" ]; then adb shell input tap $XY; echo "押した：$1 ($XY)"; return 0; fi
-    adb shell input swipe 540 1700 540 700 400; sleep 1
+    adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 400; sleep 1
   done
   echo "見つからない：$1"; return 1
 }
@@ -39,6 +39,8 @@ top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|m
 jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
 
 adb install -r koyomi.apk || exit 1
+SIZE=$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1); SW=${SIZE%x*}; SH=${SIZE#*x}
+echo "画面の大きさ：$SIZE"
 for x in READ_CALENDAR WRITE_CALENDAR POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
 adb shell settings put global auto_time 1
 
@@ -50,25 +52,25 @@ adb shell content query --uri content://com.android.calendar/calendars --project
 
 # 1) カレンダー
 adb logcat -c
-adb shell am start -W -n $P/.CalendarActivity
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
 sleep 3
 shot 1-month
 top | grep -q CalendarActivity || ng "カレンダーの画面が出ない"
 has "年[0-9]+月" || ng "上の帯に「〇年〇月」が出ない"
 # 祝日の多い月：2027年1月（元日・成人の日）、2026年5月（ゴールデンウィーク）
-adb shell am start -W -n $P/.CalendarActivity --ei day $(jdn 2027 1 11)
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 1 11)
 shot 2-2027-01
 has "成人の日" || ng "2027/1/11 を開いても「成人の日」が出ない"
-adb shell am start -W -n $P/.CalendarActivity --ei day $(jdn 2026 5 3)
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 5 3)
 shot 3-2026-05
 has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出ない"
-adb shell am start -W -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
 shot 4-2026-12-09
 has "大安" || ng "2026/12/9（大安）を開いても「大安」が出ない"
 
 # 2) 予定を足す（今日）
 T=$(python3 -c "import datetime;print(datetime.date.today().toordinal()+1721425)")
-adb shell am start -W -n $P/.CalendarActivity --ei day $T
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
 sleep 2
 tap "＋予定" || ng "「＋予定」が押せない"
 sleep 2
@@ -83,7 +85,7 @@ grep -q KoyomiShiken out/events.txt || ng "予定がスマホのカレンダー�
 has "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
 
 # 3) アラームを作る（はじめの設定：6:00 月〜金・祝日は休み）
-tap "アラーム" || ng "「⏰」が押せない"
+tap "\|アラーム$" || ng "「⏰」が押せない"
 sleep 2
 tap "＋ 足す" || ng "「＋ 足す」が押せない"
 sleep 2
@@ -107,7 +109,7 @@ EOF
 set -- $D
 OFF=$(jdn $1 $2 $3)
 echo "休みにする日：$D（$OFF）"
-adb shell am start -W -n $P/.CalendarActivity --ei day $OFF
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $OFF
 sleep 2
 dump
 # 月の表（MonthView）の位置から、その日のマスの真ん中を計算して長押し
@@ -134,16 +136,24 @@ cw=(x2-x1)/7; ch=(y2-y1-hh)/rows
 print(int(x1+(idx%7+0.5)*cw), int(y1+hh+(idx//7+0.5)*ch))
 EOF
 )
-echo "長押し：$XY"
+echo "長押し：$XY（月の表の位置：$(python3 -c "
+import re
+x=open('out/ui.xml',encoding='utf-8').read()
+print([n for n in re.findall(r'<node [^>]*class=\"android.view.View\"[^>]*>',x)][:2])" | grep -oE 'bounds="[^"]*"' | head -2 | tr '\n' ' ')）"
 adb shell input swipe $XY $XY 1200
 sleep 2
 shot 9-longpress
-tap "自分の休み.にする" || ng "長押しの「自分の休みにする」が出ない"
+if has "自分の休み.にする"; then echo "長押しで選択肢が出た"; adb shell input keyevent KEYCODE_BACK; sleep 1
+else ng "日付を長押ししても選択肢が出ない"; fi
+# 同じ選択肢を「休み・アラーム」の釦から出して、休みにする
+tap "休み・アラーム" || ng "「休み・アラーム」が押せない"
+sleep 2
+tap "自分の休み.にする" || ng "「自分の休みにする」が出ない"
 sleep 2
 shot 10-offday
-adb shell am start -W -n $P/.CalendarActivity --ei day $T
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
 sleep 1
-tap "アラーム"
+tap "\|アラーム$"
 sleep 2
 shot 11-alarm-list-off
 has "お休み：.*自分の休み" || ng "休みにした日が、アラームの一覧で「お休み」になっていない"
@@ -158,16 +168,16 @@ top | tee out/top-ring.txt
 grep -q RingActivity out/top-ring.txt || ng "鳴っている画面が出ない"
 adb shell dumpsys audio > out/dumpsys-audio.txt
 grep -i -E "USAGE_ALARM|usage=4" out/dumpsys-audio.txt | head -5
-tap "^止める$" || ng "「止める」が押せない"
+tap "^止める\|" || ng "「止める」が押せない"
 sleep 3
 shot 13-stopped
 top | grep -q RingActivity && ng "止めても鳴っている画面が消えない"
 adb shell dumpsys activity services $P | grep -q RingService && ng "止めても音の係が止まらない"
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）
-adb shell am start -W -n $P/.CalendarActivity
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
 sleep 1
-tap "設定" || ng "「⚙」が押せない"
+tap "\|設定$" || ng "「⚙」が押せない"
 sleep 2
 shot 14-settings
 for W in "月のカレンダーを置く" "今日（予定・アラーム）を置く"; do
