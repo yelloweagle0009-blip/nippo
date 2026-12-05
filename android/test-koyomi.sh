@@ -194,7 +194,7 @@ has "満月（10:28）" || ng "2026/12/24 に「満月（10:28）」が出ない
 tap "\|月の満ち欠け$" || ng "月の絵が押せない"
 sleep 2
 shot 18-moon
-has "満月　12/24\(木\) 10:28" || ng "月の満ち欠けの画面に 12/24 の満月が出ない"
+has "月齢 15.1　満月 10:28" || ng "月の満ち欠けの画面に 12/24 の満月（月齢15.1・10:28）が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 # 暦の言葉の意味（日付の欄を押す）
 tap "押すと言葉の意味" || ng "日付の欄が押せない"
@@ -212,7 +212,7 @@ sleep 2
 shot 20-offdays
 tap "^年末年始\|" || ng "「年末年始」が押せない"
 sleep 2
-has "選んだ日：6日" || ng "年末年始で6日（12/29〜1/3）が選ばれない"
+has_scroll "選んだ日：6日" || ng "年末年始で6日（12/29〜1/3）が選ばれない"
 tap "選んだ日を「年末年始」にする" || ng "「選んだ日を年末年始にする」が押せない"
 sleep 2
 shot 21-offdays-saved
@@ -235,6 +235,9 @@ done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
+# ホーム画面の次のページ（大きい月のウィジェットはそちらに置かれることがある）
+adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
+shot 15b-home-widgets-2
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
 grep -c "$P" out/dumpsys-appwidget.txt
 grep -q "MonthWidget" out/dumpsys-appwidget.txt || ng "月のウィジェットが置かれていない"
