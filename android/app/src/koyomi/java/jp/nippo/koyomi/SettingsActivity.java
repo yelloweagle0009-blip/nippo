@@ -62,6 +62,24 @@ public class SettingsActivity extends Activity {
         lunar.setOnCheckedChangeListener((v, on) -> { Store.setShowLunar(this, on); changed(); });
         f.addView(lunar);
 
+        f.addView(head("吉日・凶日・月・季節"));
+        f.addView(swi("吉日を出す（天赦日・一粒万倍日・寅の日・巳の日など）", Store.showKichi(this), on -> Store.setShowKichi(this, on)));
+        f.addView(swi("凶日を出す（不成就日・三隣亡）", Store.showKyo(this), on -> Store.setShowKyo(this, on)));
+        f.addView(swi("新月・上弦・満月・下弦の日に月の形を出す", Store.showMoon(this), on -> Store.setShowMoon(this, on)));
+        f.addView(swi("二十四節気（立春・夏至・冬至など）を出す", Store.showSekki(this), on -> Store.setShowSekki(this, on)));
+        TextView guide = Ui.button(this, "暦の言葉の意味を見る（大安・天赦日など）", Color.WHITE, Ui.PRIMARY);
+        guide.setOnClickListener(v -> startActivity(new android.content.Intent(this, GuideActivity.class)));
+        f.addView(guide, Ui.lp(this, 6));
+        TextView moon = Ui.button(this, "月の満ち欠けを見る", Color.WHITE, Ui.PRIMARY);
+        moon.setOnClickListener(v -> startActivity(new android.content.Intent(this, MoonActivity.class)));
+        f.addView(moon, Ui.lp(this, 8));
+
+        f.addView(head("仕事の休み"));
+        f.addView(Ui.text(this, "有給・会社の休み・年末年始・GW などを登録すると、アラームが鳴らなくなります（アラームごとに「自分の休みの日は鳴らさない」を切ることもできます）。", 14, Ui.SUB));
+        TextView off = Ui.button(this, "仕事の休みを登録する", Ui.PRIMARY, Color.WHITE);
+        off.setOnClickListener(v -> startActivity(new android.content.Intent(this, OffDaysActivity.class)));
+        f.addView(off, Ui.lp(this, 6));
+
         f.addView(head("文字の大きさ"));
         f.addView(radios(new String[]{"小", "中", "大"}, Store.textSize(this), i -> Store.setTextSize(this, i)));
 
@@ -95,6 +113,17 @@ public class SettingsActivity extends Activity {
     }
 
     interface IntCb { void on(int i); }
+    interface BoolCb { void on(boolean b); }
+
+    private Switch swi(String text, boolean on, BoolCb cb) {
+        Switch w = new Switch(this);
+        w.setText(text);
+        w.setTextSize(15);
+        w.setChecked(on);
+        w.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        w.setOnCheckedChangeListener((v, b) -> { cb.on(b); changed(); });
+        return w;
+    }
 
     private TextView head(String s) {
         TextView t = Ui.bold(this, s, 15, Ui.PRIMARY);

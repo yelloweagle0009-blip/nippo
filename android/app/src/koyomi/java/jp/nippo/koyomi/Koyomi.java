@@ -66,7 +66,14 @@ public final class Koyomi {
 
     // ───────── 朔（新月） Meeus 49章 ─────────
     /** k 番目の朔の時刻（ユリウス日・世界時）。k=0 が 2000年1月6日ごろ */
-    public static double newMoon(double k) {
+    public static double newMoon(double k) { return moonPhase(Math.floor(k), 0); }
+
+    /**
+     * 月相の時刻（ユリウス日・世界時）。Meeus『Astronomical Algorithms』49章。
+     * phase：0=朔（新月） 1=上弦 2=望（満月） 3=下弦。n は朔の番号（n=0 が 2000年1月6日ごろ）
+     */
+    public static double moonPhase(double n, int phase) {
+        double k = n + phase * 0.25;
         double T = k / 1236.85, T2 = T * T, T3 = T2 * T, T4 = T3 * T;
         double jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * T2 - 0.000000150 * T3 + 0.00000000073 * T4;
         double E = 1 - 0.002516 * T - 0.0000074 * T2;
@@ -74,31 +81,64 @@ public final class Koyomi {
         double Mp = rad(201.5643 + 385.81693528 * k + 0.0107582 * T2 + 0.00001238 * T3 - 0.000000058 * T4);
         double F = rad(160.7108 + 390.67050284 * k - 0.0016118 * T2 - 0.00000227 * T3 + 0.000000011 * T4);
         double Om = rad(124.7746 - 1.56375588 * k + 0.0020672 * T2 + 0.00000215 * T3);
-        double c = -0.40720 * Math.sin(Mp)
-                + 0.17241 * E * Math.sin(M)
-                + 0.01608 * Math.sin(2 * Mp)
-                + 0.01039 * Math.sin(2 * F)
-                + 0.00739 * E * Math.sin(Mp - M)
-                - 0.00514 * E * Math.sin(Mp + M)
-                + 0.00208 * E * E * Math.sin(2 * M)
-                - 0.00111 * Math.sin(Mp - 2 * F)
-                - 0.00057 * Math.sin(Mp + 2 * F)
-                + 0.00056 * E * Math.sin(2 * Mp + M)
-                - 0.00042 * Math.sin(3 * Mp)
-                + 0.00042 * E * Math.sin(M + 2 * F)
-                + 0.00038 * E * Math.sin(M - 2 * F)
-                - 0.00024 * E * Math.sin(2 * Mp - M)
-                - 0.00017 * Math.sin(Om)
-                - 0.00007 * Math.sin(Mp + 2 * M)
-                + 0.00004 * Math.sin(2 * Mp - 2 * F)
-                + 0.00004 * Math.sin(3 * M)
-                + 0.00003 * Math.sin(Mp + M - 2 * F)
-                + 0.00003 * Math.sin(2 * Mp + 2 * F)
-                - 0.00003 * Math.sin(Mp + M + 2 * F)
-                + 0.00003 * Math.sin(Mp - M + 2 * F)
-                - 0.00002 * Math.sin(Mp - M - 2 * F)
-                - 0.00002 * Math.sin(3 * Mp + M)
-                + 0.00002 * Math.sin(4 * Mp);
+        double c;
+        if (phase == 0 || phase == 2) {
+            boolean nm = phase == 0;
+            c = (nm ? -0.40720 : -0.40614) * Math.sin(Mp)
+                    + (nm ? 0.17241 : 0.17302) * E * Math.sin(M)
+                    + (nm ? 0.01608 : 0.01614) * Math.sin(2 * Mp)
+                    + (nm ? 0.01039 : 0.01043) * Math.sin(2 * F)
+                    + (nm ? 0.00739 : 0.00734) * E * Math.sin(Mp - M)
+                    + (nm ? -0.00514 : -0.00515) * E * Math.sin(Mp + M)
+                    + (nm ? 0.00208 : 0.00209) * E * E * Math.sin(2 * M)
+                    - 0.00111 * Math.sin(Mp - 2 * F)
+                    - 0.00057 * Math.sin(Mp + 2 * F)
+                    + 0.00056 * E * Math.sin(2 * Mp + M)
+                    - 0.00042 * Math.sin(3 * Mp)
+                    + 0.00042 * E * Math.sin(M + 2 * F)
+                    + 0.00038 * E * Math.sin(M - 2 * F)
+                    - 0.00024 * E * Math.sin(2 * Mp - M)
+                    - 0.00017 * Math.sin(Om)
+                    - 0.00007 * Math.sin(Mp + 2 * M)
+                    + 0.00004 * Math.sin(2 * Mp - 2 * F)
+                    + 0.00004 * Math.sin(3 * M)
+                    + 0.00003 * Math.sin(Mp + M - 2 * F)
+                    + 0.00003 * Math.sin(2 * Mp + 2 * F)
+                    - 0.00003 * Math.sin(Mp + M + 2 * F)
+                    + 0.00003 * Math.sin(Mp - M + 2 * F)
+                    - 0.00002 * Math.sin(Mp - M - 2 * F)
+                    - 0.00002 * Math.sin(3 * Mp + M)
+                    + 0.00002 * Math.sin(4 * Mp);
+        } else {
+            c = -0.62801 * Math.sin(Mp)
+                    + 0.17172 * E * Math.sin(M)
+                    - 0.01183 * E * Math.sin(Mp + M)
+                    + 0.00862 * Math.sin(2 * Mp)
+                    + 0.00804 * Math.sin(2 * F)
+                    + 0.00454 * E * Math.sin(Mp - M)
+                    + 0.00204 * E * E * Math.sin(2 * M)
+                    - 0.00180 * Math.sin(Mp - 2 * F)
+                    - 0.00070 * Math.sin(Mp + 2 * F)
+                    - 0.00040 * Math.sin(3 * Mp)
+                    - 0.00034 * E * Math.sin(2 * Mp - M)
+                    + 0.00032 * E * Math.sin(M + 2 * F)
+                    + 0.00032 * E * Math.sin(M - 2 * F)
+                    - 0.00028 * E * E * Math.sin(Mp + 2 * M)
+                    + 0.00027 * E * Math.sin(2 * Mp + M)
+                    - 0.00017 * Math.sin(Om)
+                    - 0.00005 * Math.sin(Mp - M - 2 * F)
+                    + 0.00004 * Math.sin(2 * Mp + 2 * F)
+                    - 0.00004 * Math.sin(Mp + M + 2 * F)
+                    + 0.00004 * Math.sin(Mp - 2 * M)
+                    + 0.00003 * Math.sin(Mp + M - 2 * F)
+                    + 0.00003 * Math.sin(3 * M)
+                    + 0.00002 * Math.sin(2 * Mp - 2 * F)
+                    + 0.00002 * Math.sin(Mp - M + 2 * F)
+                    - 0.00002 * Math.sin(3 * Mp + M);
+            double w = 0.00306 - 0.00038 * E * Math.cos(M) + 0.00026 * Math.cos(Mp) - 0.00002 * Math.cos(Mp - M)
+                    + 0.00002 * Math.cos(Mp + M) + 0.00002 * Math.cos(2 * F);
+            c += phase == 1 ? w : -w;
+        }
         double[] A = {
                 299.77 + 0.107408 * k - 0.009173 * T2, 251.88 + 0.016321 * k, 251.83 + 26.651886 * k,
                 349.42 + 36.412478 * k, 84.66 + 18.206239 * k, 141.74 + 53.303771 * k, 207.14 + 2.453732 * k,
@@ -112,6 +152,102 @@ public final class Koyomi {
         double year = 2000 + k / 12.3685;
         return jde - deltaT(year) / 86400.0;
     }
+
+    // ───────── 月の満ち欠け ─────────
+    public static final String[] PHASE_NAME = {"新月", "上弦", "満月", "下弦"};
+
+    /** この日（日本時間）に月相（新月・上弦・満月・下弦）の瞬間があれば {月相, 時, 分}。無ければ null */
+    public static synchronized int[] phaseOn(int dayNo) {
+        double t = dayNo - 0.5 - 9.0 / 24;                 // その日の日本時間0時（世界時のユリウス日）
+        double n = Math.floor((t - 2451550.09766) / 29.530588861);
+        for (double m = n - 1; m <= n + 1; m++) {
+            for (int p = 0; p < 4; p++) {
+                double jd = moonPhase(m, p);
+                if (jd >= t && jd < t + 1) {
+                    int min = (int) Math.floor((jd - t) * 1440);
+                    return new int[]{p, min / 60, min % 60};
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 月齢（その日の日本時間の正午。国立天文台の暦と同じ決め方）。直前の朔からの日数 */
+    public static double moonAge(int dayNo) {
+        double t = dayNo - 9.0 / 24;                        // 日本時間の正午
+        double n = Math.floor((t - 2451550.09766) / 29.530588861) + 1;
+        double nm = moonPhase(n, 0);
+        while (nm > t) { n--; nm = moonPhase(n, 0); }
+        return t - nm;
+    }
+
+    // ───────── 干支・二十四節気・暦注 ─────────
+    public static final String[] KAN = {"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"};
+    public static final String[] SHI = {"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"};
+
+    /** 日の干支の番号（0=甲子 … 59=癸亥） */
+    public static int kanshi(int dayNo) { return ((dayNo + 49) % 60 + 60) % 60; }
+    public static String kanshiName(int dayNo) { int k = kanshi(dayNo); return KAN[k % 10] + SHI[k % 12]; }
+
+    /** 二十四節気の名前（太陽の黄経 0度=春分 から15度ごと） */
+    public static final String[] SEKKI = {"春分", "清明", "穀雨", "立夏", "小満", "芒種", "夏至", "小暑", "大暑", "立秋", "処暑", "白露",
+            "秋分", "寒露", "霜降", "立冬", "小雪", "大雪", "冬至", "小寒", "大寒", "立春", "雨水", "啓蟄"};
+
+    private static final Map<Integer, Double> SUN_END = new HashMap<>();
+    /** その日の終わり（日本時間24時）の太陽の黄経 */
+    static synchronized double sunEnd(int dayNo) {
+        Double v = SUN_END.get(dayNo);
+        if (v == null) { v = sunLongitude(dayNo + 0.5 - 9.0 / 24); SUN_END.put(dayNo, v); }
+        return v;
+    }
+
+    /** この日に二十四節気が入るなら、その名前（入らなければ null） */
+    public static String sekki(int dayNo) {
+        double a = sunEnd(dayNo - 1), b = sunEnd(dayNo);
+        int ia = (int) Math.floor(a / 15), ib = (int) Math.floor(b / 15);
+        if (ia == ib) return null;
+        return SEKKI[ib % 24];
+    }
+
+    /** 節月（節入りで区切る月）：1=正月（立春から）… 12=12月（小寒から） */
+    public static int setsuMonth(int dayNo) {
+        double l = sunEnd(dayNo);
+        return (int) Math.floor(norm(l - 315) / 30) + 1;
+    }
+
+    /** 吉日（その日にあたるものを全部。天赦日・一粒万倍日・己巳の日／巳の日・寅の日・甲子の日） */
+    public static java.util.List<String> kichijitsu(int dayNo) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        int k = kanshi(dayNo), shi = k % 12, sm = setsuMonth(dayNo);
+        // 天赦日：春（立春〜）戊寅、夏（立夏〜）甲午、秋（立秋〜）戊申、冬（立冬〜）甲子（国立国会図書館「日本の暦」）
+        int season = (sm - 1) / 3;
+        int[] tensha = {14, 30, 44, 0};    // 戊寅=15番目, 甲午=31, 戊申=45, 甲子=1（0始まり）
+        if (k == tensha[season]) out.add("天赦日");
+        // 一粒万倍日：節月ごとの2つの十二支（同上）
+        if (shi == MANBAI[sm - 1][0] || shi == MANBAI[sm - 1][1]) out.add("一粒万倍日");
+        if (k == 5) out.add("己巳の日");          // 己巳＝6番目
+        else if (shi == 5) out.add("巳の日");
+        if (shi == 2) out.add("寅の日");
+        if (k == 0) out.add("甲子の日");
+        return out;
+    }
+
+    /** 凶日（不成就日・三隣亡） */
+    public static java.util.List<String> kyojitsu(int dayNo) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        int[] lu = lunar(dayNo);
+        int base = FUJOJU[(lu[0] - 1) % 6];
+        if (lu[1] % 8 == base % 8 && lu[1] >= base) out.add("不成就日");
+        int sm = setsuMonth(dayNo), shi = kanshi(dayNo) % 12;
+        int[] sanrin = {11, 2, 6};             // 1・4・7・10月＝亥、2・5・8・11月＝寅、3・6・9・12月＝午
+        if (shi == sanrin[(sm - 1) % 3]) out.add("三隣亡");
+        return out;
+    }
+
+    /** 一粒万倍日：節月1〜12月ごとの十二支（子=0） */
+    static final int[][] MANBAI = {{1, 6}, {9, 2}, {0, 3}, {3, 4}, {5, 6}, {9, 6}, {0, 7}, {3, 8}, {9, 6}, {9, 10}, {11, 0}, {3, 0}};
+    /** 不成就日：旧暦の月（1・7月, 2・8月…）ごとの最初の日。そこから8日おき */
+    static final int[] FUJOJU = {3, 2, 1, 4, 5, 6};
 
     // ───────── 太陽の視黄経 Meeus 25章（＋章動・光行差） ─────────
     /** 太陽の視黄経（度、0〜360）。jdUt は世界時のユリウス日 */

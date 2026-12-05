@@ -52,6 +52,10 @@ public class AlarmListActivity extends Activity {
     private void show() {
         list.removeAllViews();
         warnings();
+        TextView offBtn = Ui.button(this, "仕事の休みを登録する（有給・年末年始・GW など）", Color.WHITE, Ui.PRIMARY);
+        offBtn.setTextSize(14);
+        offBtn.setOnClickListener(v -> startActivity(new Intent(this, OffDaysActivity.class)));
+        list.addView(offBtn, Ui.lp(this, 8));
         List<Alarm> alarms = Store.alarms(this);
         if (alarms.isEmpty()) {
             TextView t = Ui.text(this, "アラームはまだありません。\n右上の「＋ 足す」で作れます。\n\nはじめから「祝日は鳴らさない」「自分の休みの日は鳴らさない」になっています。", 16, Ui.SUB);
@@ -146,7 +150,7 @@ public class AlarmListActivity extends Activity {
                 c.addView(Ui.bold(this, "次は " + Ui.shortMd(d) + " " + Ui.hm(at) + "（" + untilText(at - now) + "）", 15, MonthView.INK), Ui.lp(this, 6));
             } else c.addView(Ui.text(this, "鳴る日がありません", 15, MonthView.RED), Ui.lp(this, 6));
             // これから2週間で、本当なら鳴る曜日なのに休む日
-            String skip = nextSkip(a, off);
+            String skip = nextSkip(a, off, Store.offLabels(this));
             if (skip != null) c.addView(Ui.text(this, skip, 14, MonthView.RED));
         }
 
@@ -174,7 +178,7 @@ public class AlarmListActivity extends Activity {
     }
 
     /** 次の2週間で休む日（曜日は鳴る日なのに祝日などで鳴らさない日）。無ければ null */
-    static String nextSkip(Alarm a, Set<Integer> off) {
+    static String nextSkip(Alarm a, Set<Integer> off, java.util.Map<Integer, String> labels) {
         if (a.days == 0) return null;
         int t = EventRepo.today();
         StringBuilder sb = new StringBuilder();
@@ -183,6 +187,7 @@ public class AlarmListActivity extends Activity {
             if ((a.days & (1 << Koyomi.weekday(d))) == 0) continue;
             String r = a.skipReason(d, off);
             if (r == null) continue;
+            if ("自分の休み".equals(r) && labels.containsKey(d)) r = labels.get(d);
             if (d == t) {
                 // 今日の時刻を過ぎていたら関係ないので出さない
                 java.util.Calendar c = java.util.Calendar.getInstance();
