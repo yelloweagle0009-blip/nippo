@@ -34,6 +34,8 @@ EOF
   echo "見つからない：$1"; return 1
 }
 has(){ dump; grep -q -E "$1" out/ui.xml; }
+# 見つからなければ下へ動かして探す（最大4回）
+has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 400; sleep 1; done; return 1; }
 top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
 # 日の番号（ユリウス日）
 jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
@@ -143,20 +145,23 @@ print([n for n in re.findall(r'<node [^>]*class=\"android.view.View\"[^>]*>',x)]
 adb shell input swipe $XY $XY 1200
 sleep 2
 shot 9-longpress
-if has "自分の休み.にする"; then echo "長押しで選択肢が出た"; adb shell input keyevent KEYCODE_BACK; sleep 1
+if has "休みにする"; then echo "長押しで選択肢が出た"; adb shell input keyevent KEYCODE_BACK; sleep 1
 else ng "日付を長押ししても選択肢が出ない"; fi
-# 同じ選択肢を「休み・アラーム」の釦から出して、休みにする
+# 同じ選択肢を「休み・アラーム」の釦から出して、有給にする
 tap "休み・アラーム" || ng "「休み・アラーム」が押せない"
 sleep 2
-tap "自分の休み.にする" || ng "「自分の休みにする」が出ない"
+tap "^休みにする" || ng "「休みにする」が出ない"
+sleep 2
+tap "^有給\|" || ng "休みの種類「有給」が出ない"
 sleep 2
 shot 10-offday
+has "有給" || ng "休みにした日に「有給」と出ない"
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
 sleep 1
 tap "\|アラーム$"
 sleep 2
 shot 11-alarm-list-off
-has "お休み：.*自分の休み" || ng "休みにした日が、アラームの一覧で「お休み」になっていない"
+has "お休み：.*有給" || ng "有給にした日が、アラームの一覧で「お休み：… 有給」になっていない"
 
 # 5) 試しに鳴らす → 鳴っている画面 → 止める
 tap "月〜金" || ng "アラームを開けない"
@@ -173,6 +178,46 @@ sleep 3
 shot 13-stopped
 top | grep -q RingActivity && ng "止めても鳴っている画面が消えない"
 adb shell dumpsys activity services $P | grep -q RingService && ng "止めても音の係が止まらない"
+
+# 7) 暦注：2026/12/16 は天赦日・一粒万倍日（国立国会図書館の決め方／ベストカレンダーの一覧と同じ）、12/24 は満月
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+shot 16-tensha
+has "天赦日" || ng "2026/12/16 に「天赦日」が出ない"
+has "一粒万倍日" || ng "2026/12/16 に「一粒万倍日」が出ない"
+has "甲子の日" || ng "2026/12/16 に「甲子の日」が出ない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 24)
+sleep 2
+shot 17-fullmoon
+has "満月（10:28）" || ng "2026/12/24 に「満月（10:28）」が出ない（国立天文台：10時28分）"
+# 月の満ち欠けの画面（月の絵を押す）
+tap "\|月の満ち欠け$" || ng "月の絵が押せない"
+sleep 2
+shot 18-moon
+has "満月　12/24\(木\) 10:28" || ng "月の満ち欠けの画面に 12/24 の満月が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+# 暦の言葉の意味（日付の欄を押す）
+tap "押すと言葉の意味" || ng "日付の欄が押せない"
+sleep 2
+shot 19-guide
+has "大安（たいあん）" || ng "意味の画面に大安が出ない"
+has_scroll "天赦日（てんしゃにち）" || ng "意味の画面に天赦日が出ない"
+shot 19b-guide-kichi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 8) 仕事の休みをまとめて登録（年末年始）
+tap "\|アラーム$"; sleep 2
+tap "仕事の休みを登録する" || ng "アラームの一覧から「仕事の休みを登録する」が押せない"
+sleep 2
+shot 20-offdays
+tap "^年末年始\|" || ng "「年末年始」が押せない"
+sleep 2
+has "選んだ日：6日" || ng "年末年始で6日（12/29〜1/3）が選ばれない"
+tap "選んだ日を「年末年始」にする" || ng "「選んだ日を年末年始にする」が押せない"
+sleep 2
+shot 21-offdays-saved
+has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
