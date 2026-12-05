@@ -13,7 +13,7 @@
             android:textSize="14sp" android:textStyle="bold" android:textColor="#8D6E63" />
     </LinearLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="★ 天赦日・一粒万倍日"
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="★ 天赦日"
             android:textSize="13sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="⏰ 明日 6:00"
             android:textSize="14sp" android:textStyle="bold" android:textColor="#00796B" android:paddingTop="2dp" />
