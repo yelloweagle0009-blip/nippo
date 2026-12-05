@@ -20,7 +20,7 @@
         <TextView android:id="@+id/holiday" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
             android:textSize="15sp" android:textStyle="bold" android:textColor="#D32F2F" android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/kichi" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
-            android:textSize="13sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" android:ellipsize="end" />
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/alarm" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textSize="14sp" android:textStyle="bold" android:textColor="#00796B" android:maxLines="2" android:ellipsize="end" android:paddingTop="2dp" android:paddingBottom="2dp" />
         <LinearLayout android:id="@+id/events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
