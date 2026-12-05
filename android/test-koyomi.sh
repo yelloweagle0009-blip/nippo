@@ -251,7 +251,18 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
 shot 25-calendar-fortune
-has "あなたの運勢 ◎ 印綬" || ng "2026/12/6 の運勢が「◎ 印綬」になっていない"
+has "あなたの運勢 大吉 印綬" || ng "2026/12/6 の運勢が「大吉 印綬」になっていない"
+has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
+# ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "2026/12/16 のズバリが「最強の開運日」になっていない"
+tap "^ズバリ" || ng "ズバリが押せない"
+sleep 2
+shot 26-zubari
+has "向いていること" || ng "ズバリを押しても「向いていること」が出ない"
+has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
