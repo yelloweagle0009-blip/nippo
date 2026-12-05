@@ -33,6 +33,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     private MonthView mv;
     private TextView title, dayHead, daySub;
     private MoonView moon;
+    private TextView fortune;
     private LinearLayout dayList;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -107,6 +108,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         heads.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         head.addView(heads, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         panel.addView(head);
+        // 自分の占い（四柱推命）：押すと占いの画面
+        fortune = Ui.bold(this, "", 15, Ui.PRIMARY);
+        fortune.setPadding(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
+        fortune.setOnClickListener(v -> startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, selected)));
+        panel.addView(fortune);
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
@@ -201,6 +207,15 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         dayHead.setText(Ui.md(d));
         dayHead.setTextColor(Ui.dayColor(d));
         daySub.setText(dayInfo(d));
+        Shichu.Chart ch = Store.chart(this);
+        if (ch == null) {
+            fortune.setText("自分の占い（四柱推命）を見る ›");
+            fortune.setTextColor(Ui.PRIMARY);
+        } else {
+            int[] r = Shichu.daily(ch, d);
+            fortune.setText("あなたの運勢 " + Shichu.dailyText(ch, d) + " ›");
+            fortune.setTextColor(FortuneActivity.MARK_COLOR[r[1]]);
+        }
         moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
         if (!EventRepo.canRead(this)) {

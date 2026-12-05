@@ -87,6 +87,22 @@ public final class Store {
     public static boolean showSekki(Context c) { return sp(c).getBoolean("show_sekki", true); }
     public static void setShowSekki(Context c, boolean v) { sp(c).edit().putBoolean("show_sekki", v).apply(); }
 
+    /** 自分の生年月日と生まれた時刻（四柱推命用。スマホの中だけに保存）。{年,月,日,時,分}、時が分からなければ時=-1。未設定なら null */
+    public static int[] birth(Context c) {
+        int y = sp(c).getInt("birth_y", 0);
+        if (y == 0) return null;
+        return new int[]{y, sp(c).getInt("birth_m", 1), sp(c).getInt("birth_d", 1), sp(c).getInt("birth_h", -1), sp(c).getInt("birth_mi", 0)};
+    }
+    public static void setBirth(Context c, int y, int m, int d, int h, int mi) {
+        sp(c).edit().putInt("birth_y", y).putInt("birth_m", m).putInt("birth_d", d).putInt("birth_h", h).putInt("birth_mi", mi).apply();
+    }
+    public static void clearBirth(Context c) { sp(c).edit().remove("birth_y").apply(); }
+    /** 命式（未設定なら null） */
+    public static Shichu.Chart chart(Context c) {
+        int[] b = birth(c);
+        return b == null ? null : Shichu.chart(b[0], b[1], b[2], b[3], b[4]);
+    }
+
     public static int textSize(Context c) { return sp(c).getInt("text_size", 1); }
     public static void setTextSize(Context c, int v) { sp(c).edit().putInt("text_size", v).apply(); }
     /** 予定を出すカレンダー（空なら全部） */

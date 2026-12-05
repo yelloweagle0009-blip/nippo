@@ -55,6 +55,11 @@ public class SettingsActivity extends Activity {
         wt.setOnClickListener(v -> pin(TodayWidget.class));
         f.addView(wt, Ui.lp(this, 8));
 
+        f.addView(head("自分の占い（四柱推命）"));
+        TextView fortune = Ui.button(this, "自分の占いを見る（生年月日と時刻を入れる）", Color.WHITE, Ui.PRIMARY);
+        fortune.setOnClickListener(v -> startActivity(new android.content.Intent(this, FortuneActivity.class)));
+        f.addView(fortune);
+
         f.addView(head("週のはじまり"));
         f.addView(radios(new String[]{"日曜", "月曜"}, Store.mondayFirst(this) ? 1 : 0, i -> Store.setMondayFirst(this, i == 1)));
 
