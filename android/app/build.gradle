@@ -37,6 +37,15 @@ android {
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
+        // こよみ（カレンダー＋アラーム）：祝日・六曜・旧暦が見やすいカレンダー。予定はスマホの Google カレンダーと同じものを読み書きする。
+        // アラームは「祝日は鳴らさない」「この日だけ休む」などを決められる。インターネットは祝日表の更新（内閣府）にだけ使う
+        koyomi {
+            dimension 'app'
+            applicationId 'jp.nippo.koyomi'
+            resValue 'string', 'app_name', 'こよみ'
+            buildConfigField 'String', 'HOME', '""'
+            buildConfigField 'String', 'UA', '""'
+        }
         // 待機アラームだけのアプリ（文字を読む部品は入れないので小さい）
         taiki {
             dimension 'app'

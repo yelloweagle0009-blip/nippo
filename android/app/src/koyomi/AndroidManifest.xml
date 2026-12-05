@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- こよみ：カレンダー（祝日・六曜・旧暦・予定）とアラーム。運行日報の画面・カメラは使わない -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-feature android:name="android.hardware.camera" tools:node="remove" />
+    <!-- 祝日表を内閣府から取り直すときだけ使う -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 予定：スマホのカレンダー（Google カレンダーと同期している予定）を読み書きする -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- アラーム -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <application>
+        <activity android:name="jp.nippo.unkou.MainActivity" tools:node="remove" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" tools:node="remove" />
+
+        <activity
+            android:name="jp.nippo.koyomi.CalendarActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/KoyomiTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="jp.nippo.koyomi.EventEditActivity" android:exported="false" android:theme="@style/KoyomiTheme" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="jp.nippo.koyomi.AlarmListActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
+        <activity android:name="jp.nippo.koyomi.AlarmEditActivity" android:exported="false" android:theme="@style/KoyomiTheme" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="jp.nippo.koyomi.SettingsActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
+        <activity
+            android:name="jp.nippo.koyomi.RingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/KoyomiTheme" />
+
+        <receiver android:name="jp.nippo.koyomi.AlarmReceiver" android:exported="false" />
+        <receiver android:name="jp.nippo.koyomi.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <service android:name="jp.nippo.koyomi.RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
+        <receiver android:name="jp.nippo.koyomi.MonthWidget" android:exported="true" android:label="こよみ（月）">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info" />
+        </receiver>
+        <receiver android:name="jp.nippo.koyomi.TodayWidget" android:exported="true" android:label="こよみ（今日）">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_info" />
+        </receiver>
+    </application>
+</manifest>

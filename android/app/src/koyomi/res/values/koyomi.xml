@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="KoyomiTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#00796B</item>
+        <item name="android:colorPrimaryDark">#004D40</item>
+        <item name="android:colorAccent">#00897B</item>
+        <item name="android:windowBackground">#FAFAFA</item>
+    </style>
+    <string name="widget_month_desc">1か月のカレンダー。日曜・祝日は赤、土曜は青。六曜と予定も出ます</string>
+    <string name="widget_today_desc">今日の日付・六曜・祝日・次のアラーム・今日の予定</string>
+</resources>

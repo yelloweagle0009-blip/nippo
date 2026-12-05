@@ -1,0 +1,194 @@
+package jp.nippo.koyomi;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.Charset;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** 設定：見た目・表示するカレンダー・祝日表の取り直し */
+public class SettingsActivity extends Activity {
+    static final String HOLIDAY_CSV = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv";
+    private TextView holInfo;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
+        Store.loadHolidays(this);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.addView(Ui.bar(this, "設定"));
+        ScrollView sv = new ScrollView(this);
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 16);
+        f.setPadding(p, 0, p, p * 3);
+        sv.addView(f);
+        root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        f.addView(head("週のはじまり"));
+        f.addView(radios(new String[]{"日曜", "月曜"}, Store.mondayFirst(this) ? 1 : 0, i -> Store.setMondayFirst(this, i == 1)));
+
+        f.addView(head("六曜（大安・仏滅など）"));
+        f.addView(radios(new String[]{"全部出す", "大安と仏滅だけ", "出さない"}, Store.rokuyoMode(this), i -> Store.setRokuyoMode(this, i)));
+
+        f.addView(head("旧暦"));
+        Switch lunar = new Switch(this);
+        lunar.setText("カレンダーに旧暦の日付を出す");
+        lunar.setTextSize(16);
+        lunar.setChecked(Store.showLunar(this));
+        lunar.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        lunar.setOnCheckedChangeListener((v, on) -> { Store.setShowLunar(this, on); changed(); });
+        f.addView(lunar);
+
+        f.addView(head("文字の大きさ"));
+        f.addView(radios(new String[]{"小", "中", "大"}, Store.textSize(this), i -> Store.setTextSize(this, i)));
+
+        f.addView(head("出すカレンダー"));
+        TextView cals = Ui.button(this, "出すカレンダーを選ぶ", Color.WHITE, Ui.PRIMARY);
+        cals.setOnClickListener(v -> pickCalendars());
+        f.addView(cals);
+
+        f.addView(head("ウィジェット（ホーム画面に置く）"));
+        TextView wm = Ui.button(this, "月のカレンダーを置く", Color.WHITE, Ui.PRIMARY);
+        wm.setOnClickListener(v -> pin(MonthWidget.class));
+        f.addView(wm);
+        TextView wt = Ui.button(this, "今日（予定・アラーム）を置く", Color.WHITE, Ui.PRIMARY);
+        wt.setOnClickListener(v -> pin(TodayWidget.class));
+        f.addView(wt, Ui.lp(this, 8));
+
+        f.addView(head("祝日"));
+        holInfo = Ui.text(this, "", 14, Ui.SUB);
+        f.addView(holInfo);
+        showHolInfo();
+        TextView upd = Ui.button(this, "内閣府の祝日表を取り直す", Color.WHITE, Ui.PRIMARY);
+        upd.setOnClickListener(v -> updateHolidays());
+        f.addView(upd, Ui.lp(this, 8));
+
+        f.addView(head("このアプリについて"));
+        f.addView(Ui.text(this, "・予定は、スマホのカレンダー（Google カレンダーと同期しているもの）をそのまま読み書きします。ここで足した予定は Google カレンダーにも出ます。\n"
+                + "・六曜と旧暦は、国立天文台と同じ方法（太陽と月の位置）で計算しています。\n"
+                + "・アラームは Android の目覚ましの仕組みで鳴らすので、電池の節約中でも時刻どおりに鳴ります。", 14, Ui.SUB));
+
+        setContentView(root);
+    }
+
+    interface IntCb { void on(int i); }
+
+    private TextView head(String s) {
+        TextView t = Ui.bold(this, s, 15, Ui.PRIMARY);
+        t.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 4));
+        return t;
+    }
+
+    private RadioGroup radios(String[] items, int sel, IntCb cb) {
+        RadioGroup g = new RadioGroup(this);
+        g.setOrientation(RadioGroup.HORIZONTAL);
+        for (int i = 0; i < items.length; i++) {
+            RadioButton r = new RadioButton(this);
+            r.setText(items[i]);
+            r.setTextSize(16);
+            r.setId(1000 + i);
+            r.setPadding(0, Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+            g.addView(r);
+        }
+        g.check(1000 + sel);
+        g.setOnCheckedChangeListener((gr, id) -> { cb.on(id - 1000); changed(); });
+        return g;
+    }
+
+    private void changed() {
+        MonthWidget.updateAll(this);
+        TodayWidget.updateAll(this);
+    }
+
+    private void pin(Class<?> cls) {
+        android.appwidget.AppWidgetManager m = android.appwidget.AppWidgetManager.getInstance(this);
+        if (Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported()) {
+            m.requestPinAppWidget(new android.content.ComponentName(this, cls), null, null);
+        } else {
+            Toast.makeText(this, "ホーム画面を長押し →「ウィジェット」→「こよみ」から置いてください", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pickCalendars() {
+        List<EventRepo.Cal> list = EventRepo.calendars(this);
+        if (list.isEmpty()) { Toast.makeText(this, "カレンダーが見つかりません（カレンダーの許可が要ります）", Toast.LENGTH_LONG).show(); return; }
+        Set<String> hidden = Store.hiddenCalendars(this);
+        String[] names = new String[list.size()];
+        boolean[] on = new boolean[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            EventRepo.Cal c = list.get(i);
+            names[i] = c.name + (c.account != null && !c.account.equals(c.name) ? "（" + c.account + "）" : "");
+            on[i] = !hidden.contains(String.valueOf(c.id));
+        }
+        new AlertDialog.Builder(this).setTitle("出すカレンダー")
+                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("決める", (d, w) -> {
+                    Set<String> h = new HashSet<>();
+                    for (int i = 0; i < list.size(); i++) if (!on[i]) h.add(String.valueOf(list.get(i).id));
+                    Store.setHiddenCalendars(this, h);
+                    changed();
+                })
+                .setNegativeButton("やめる", null).show();
+    }
+
+    private void showHolInfo() {
+        int last = Koyomi.officialLastYear();
+        long at = Store.sp(this).getLong("holiday_extra_at", 0);
+        String s = "内閣府の祝日表：" + last + "年まで入っています。" + (last + 1) + "年からは、祝日の法律の決まり（春分・秋分は天文の計算）で出しています。";
+        if (at > 0) s += "\n最後に取り直した日：" + new SimpleDateFormat("yyyy年M月d日", Locale.JAPAN).format(new Date(at));
+        holInfo.setText(s);
+    }
+
+    private void updateHolidays() {
+        Toast.makeText(this, "内閣府から取っています…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String msg;
+            try {
+                HttpURLConnection con = (HttpURLConnection) new URL(HOLIDAY_CSV).openConnection();
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(20000);
+                try (InputStream in = con.getInputStream()) {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    String csv = new String(bo.toByteArray(), Charset.forName("Shift_JIS"));
+                    int rows = Store.importHolidayCsv(this, csv);
+                    msg = rows > 100 ? "取り直しました（" + rows + "日分）" : "表の形が違うので取り込みませんでした";
+                }
+            } catch (Exception e) {
+                msg = "取れませんでした（" + e.getClass().getSimpleName() + "）";
+            }
+            final String m = msg;
+            runOnUiThread(() -> {
+                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                showHolInfo();
+                AlarmScheduler.rescheduleAll(this);
+                changed();
+            });
+        }).start();
+    }
+}
