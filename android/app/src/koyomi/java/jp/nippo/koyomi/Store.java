@@ -1,0 +1,149 @@
+package jp.nippo.koyomi;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** 設定・アラーム・自分の休みの日を保存する（スマホの中だけ。外には送らない） */
+public final class Store {
+    private Store() {}
+
+    static SharedPreferences sp(Context c) { return c.getSharedPreferences("koyomi", Context.MODE_PRIVATE); }
+
+    // ───────── 祝日表 ─────────
+    private static boolean holidaysLoaded = false;
+
+    /** アプリに入れてある内閣府の祝日表と、あとから取り込んだ新しい表を読む（1回だけ） */
+    public static synchronized void loadHolidays(Context c) {
+        if (holidaysLoaded) return;
+        reloadHolidays(c);
+        holidaysLoaded = true;
+    }
+
+    /** 取り込んだ表がある年はそちらだけを使う（祝日が動いた・無くなった時に古い日が残らないように） */
+    static synchronized void reloadHolidays(Context c) {
+        List<String> lines = new ArrayList<>();
+        Set<String> years = new HashSet<>();
+        String extra = sp(c).getString("holiday_extra", "");
+        if (!extra.isEmpty()) for (String l : extra.split("\n")) { if (l.length() >= 8) { lines.add(l); years.add(l.substring(0, 4)); } }
+        for (String l : HolidayData.LINES) if (!years.contains(l.substring(0, 4))) lines.add(l);
+        Koyomi.clearOfficial();
+        Koyomi.loadOfficial(lines);
+    }
+
+    /** 内閣府の CSV（Shift_JIS の中身を文字にしたもの）を取り込む。取り込んだ行数を返す */
+    public static int importHolidayCsv(Context c, String csv) {
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (String l : csv.split("\r?\n")) {
+            String[] p = l.split(",");
+            if (p.length < 2) continue;
+            String[] d = p[0].trim().split("/");
+            if (d.length != 3) continue;
+            try {
+                int y = Integer.parseInt(d[0]), m = Integer.parseInt(d[1]), dd = Integer.parseInt(d[2]);
+                sb.append(String.format("%04d%02d%02d,%s\n", y, m, dd, p[1].trim()));
+                n++;
+            } catch (NumberFormatException ignore) { }
+        }
+        if (n > 100) {
+            sp(c).edit().putString("holiday_extra", sb.toString()).putLong("holiday_extra_at", System.currentTimeMillis()).commit();
+            reloadHolidays(c);
+        }
+        return n;
+    }
+
+    // ───────── 表示の設定 ─────────
+    public static boolean mondayFirst(Context c) { return sp(c).getBoolean("monday_first", false); }
+    public static void setMondayFirst(Context c, boolean v) { sp(c).edit().putBoolean("monday_first", v).apply(); }
+    /** 六曜の出し方：0=全部 1=大安と仏滅だけ 2=出さない */
+    public static int rokuyoMode(Context c) { return sp(c).getInt("rokuyo_mode", 0); }
+    public static void setRokuyoMode(Context c, int v) { sp(c).edit().putInt("rokuyo_mode", v).apply(); }
+    public static boolean showLunar(Context c) { return sp(c).getBoolean("show_lunar", false); }
+    public static void setShowLunar(Context c, boolean v) { sp(c).edit().putBoolean("show_lunar", v).apply(); }
+    /** 文字の大きさ：0=ふつう 1=大きめ 2=とても大きい */
+    public static int textSize(Context c) { return sp(c).getInt("text_size", 1); }
+    public static void setTextSize(Context c, int v) { sp(c).edit().putInt("text_size", v).apply(); }
+    /** 予定を出すカレンダー（空なら全部） */
+    public static Set<String> hiddenCalendars(Context c) { return new HashSet<>(sp(c).getStringSet("hidden_cals", new HashSet<>())); }
+    public static void setHiddenCalendars(Context c, Set<String> v) { sp(c).edit().putStringSet("hidden_cals", v).apply(); }
+    /** 予定を書き込むカレンダーの番号（-1 なら最初に見つかったもの） */
+    public static long writeCalendar(Context c) { return sp(c).getLong("write_cal", -1); }
+    public static void setWriteCalendar(Context c, long v) { sp(c).edit().putLong("write_cal", v).apply(); }
+
+    // ───────── 自分の休みの日（アラームを鳴らさない日。カレンダーにも印を出す） ─────────
+    public static Set<Integer> offDays(Context c) {
+        Set<Integer> s = new HashSet<>();
+        for (String x : sp(c).getStringSet("off_days", new HashSet<>())) {
+            try { s.add(Integer.parseInt(x)); } catch (NumberFormatException ignore) { }
+        }
+        return s;
+    }
+    public static void setOffDay(Context c, int dayNo, boolean off) {
+        Set<String> s = new HashSet<>(sp(c).getStringSet("off_days", new HashSet<>()));
+        if (off) s.add(String.valueOf(dayNo)); else s.remove(String.valueOf(dayNo));
+        sp(c).edit().putStringSet("off_days", s).apply();
+    }
+
+    // ───────── アラーム ─────────
+    public static List<Alarm> alarms(Context c) {
+        List<Alarm> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("alarms", "[]"));
+            for (int i = 0; i < a.length(); i++) out.add(Alarm.fromJson(a.getJSONObject(i)));
+        } catch (JSONException ignore) { }
+        return out;
+    }
+    public static void saveAlarms(Context c, List<Alarm> list) {
+        JSONArray a = new JSONArray();
+        for (Alarm x : list) {
+            try { a.put(x.toJson()); } catch (JSONException ignore) { }
+        }
+        sp(c).edit().putString("alarms", a.toString()).commit();
+    }
+    public static Alarm alarm(Context c, int id) {
+        for (Alarm a : alarms(c)) if (a.id == id) return a;
+        return null;
+    }
+    public static void putAlarm(Context c, Alarm al) {
+        List<Alarm> list = alarms(c);
+        boolean found = false;
+        for (int i = 0; i < list.size(); i++) if (list.get(i).id == al.id) { list.set(i, al); found = true; }
+        if (!found) list.add(al);
+        saveAlarms(c, list);
+    }
+    public static void removeAlarm(Context c, int id) {
+        List<Alarm> list = alarms(c);
+        List<Alarm> keep = new ArrayList<>();
+        for (Alarm a : list) if (a.id != id) keep.add(a);
+        saveAlarms(c, keep);
+    }
+    public static int newAlarmId(Context c) {
+        int n = sp(c).getInt("alarm_seq", 1);
+        sp(c).edit().putInt("alarm_seq", n + 1).apply();
+        return n;
+    }
+
+    static String readAsset(Context c, String name) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getAssets().open(name), StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String l;
+            while ((l = r.readLine()) != null) sb.append(l).append('\n');
+            return sb.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    static JSONObject obj() { return new JSONObject(); }
+}
