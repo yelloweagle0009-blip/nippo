@@ -244,6 +244,9 @@ has "1982年10月31日 7:30 生まれ" || ng "生まれが保存されていな�
 has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
 has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
 shot 24-fortune-2
+# 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
+for k in 1 2 3; do adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "24-fortune-list-$k"; done
+has "日ごとの運勢|印綬：学び|甲寅|乙卯|丙辰" || ng "日ごとの運勢の一覧が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
