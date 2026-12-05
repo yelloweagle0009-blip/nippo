@@ -174,14 +174,14 @@ public class MonthWidget extends AppWidgetProvider {
             else if (hol != null && in) bg = 0x14D32F2F;
             v.setInt(cells[i], "setBackgroundColor", bg);
             Intent open = new Intent(c, CalendarActivity.class).putExtra(CalendarActivity.EXTRA_DAY, d)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             v.setOnClickPendingIntent(cells[i], PendingIntent.getActivity(c, 100000 + (wid % 1000) * 64 + i, open,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
         v.setOnClickPendingIntent(R.id.prev, nav(c, wid, ACTION_PREV));
         v.setOnClickPendingIntent(R.id.next, nav(c, wid, ACTION_NEXT));
         Intent home = new Intent(c, CalendarActivity.class).putExtra(CalendarActivity.EXTRA_DAY, idx == monthIndex(Koyomi.ymd(today)[0], Koyomi.ymd(today)[1]) ? today : d1)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(c, 200000 + wid % 1000, home, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Intent add = new Intent(c, EventEditActivity.class).putExtra(EventEditActivity.EXTRA_DAY, today).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.add, PendingIntent.getActivity(c, 210000 + wid % 1000, add, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));

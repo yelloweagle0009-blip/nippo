@@ -95,9 +95,16 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         heads.addView(dayHead);
         heads.addView(daySub);
         head.addView(heads, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        // 長押しを知らなくても使えるように、同じ選択肢を釦でも出す
+        TextView menu = Ui.button(this, "休み・アラーム", Color.WHITE, Ui.PRIMARY);
+        menu.setTextSize(14);
+        menu.setOnClickListener(v -> onDayLongPress(selected));
+        head.addView(menu);
         TextView add = Ui.button(this, "＋予定", Ui.PRIMARY, Color.WHITE);
         add.setOnClickListener(v -> newEvent(selected));
-        head.addView(add);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        al.leftMargin = Ui.dp(this, 6);
+        head.addView(add, al);
         panel.addView(head);
         ScrollView sv = new ScrollView(this);
         dayList = new LinearLayout(this);

@@ -88,7 +88,7 @@ public class TodayWidget extends AppWidgetProvider {
 
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         Intent open = new Intent(c, CalendarActivity.class).putExtra(CalendarActivity.EXTRA_DAY, d)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent po = PendingIntent.getActivity(c, 500000 + wid % 1000, open, fl);
         v.setOnClickPendingIntent(R.id.left, po);
         v.setOnClickPendingIntent(R.id.events, po);
