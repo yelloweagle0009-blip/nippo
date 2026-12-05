@@ -39,7 +39,7 @@
             <TextView android:id="@+id/btn_add" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                 android:gravity="center" android:text="＋予定" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#00796B" android:background="@drawable/widget_btn" />
             <TextView android:id="@+id/btn_alarm" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:gravity="center" android:text="⏰アラーム" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#00796B" android:background="@drawable/widget_btn" />
+                android:gravity="center" android:text="⏰" android:contentDescription="アラーム" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#00796B" android:background="@drawable/widget_btn" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
