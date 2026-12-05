@@ -38,6 +38,9 @@
         <activity android:name="jp.nippo.koyomi.AlarmListActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
         <activity android:name="jp.nippo.koyomi.AlarmEditActivity" android:exported="false" android:theme="@style/KoyomiTheme" android:windowSoftInputMode="adjustResize" />
         <activity android:name="jp.nippo.koyomi.SettingsActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
+        <activity android:name="jp.nippo.koyomi.OffDaysActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
+        <activity android:name="jp.nippo.koyomi.MoonActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
+        <activity android:name="jp.nippo.koyomi.GuideActivity" android:exported="false" android:theme="@style/KoyomiTheme" />
         <activity
             android:name="jp.nippo.koyomi.RingActivity"
             android:exported="false"
