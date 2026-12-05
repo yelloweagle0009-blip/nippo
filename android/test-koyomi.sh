@@ -58,7 +58,8 @@ adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
 sleep 3
 shot 1-month
 top | grep -q CalendarActivity || ng "カレンダーの画面が出ない"
-has "年[0-9]+月" || ng "上の帯に「〇年〇月」が出ない"
+has "[0-9]{4}年" || ng "上の帯に「〇年」が出ない"
+has "[0-9]+月" || ng "上の帯に「〇月」が出ない"
 # 祝日の多い月：2027年1月（元日・成人の日）、2026年5月（ゴールデンウィーク）
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 1 11)
 shot 2-2027-01
@@ -225,12 +226,15 @@ sleep 1
 tap "\|設定$" || ng "「⚙」が押せない"
 sleep 2
 shot 14-settings
+N=0
 for W in "月のカレンダーを置く" "今日（予定・アラーム）を置く"; do
   tap "$W" || ng "「$W」が押せない"
   sleep 3
-  dump; cp out/ui.xml "out/ui-pin.xml"
+  N=$((N+1)); shot "15p-pin-$N-dialog"
+  dump; cp out/ui.xml "out/ui-pin-$N.xml"
   tap "(?i)^(add|追加|ホーム画面に追加|add to home screen|add automatically)" || ng "ウィジェットを置く確認が出ない（$W）"
   sleep 3
+  shot "15p-pin-$N-after"
 done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
@@ -239,6 +243,7 @@ shot 15-home-widgets
 adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
 shot 15b-home-widgets-2
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
+echo "---- ウィジェットの登録（dumpsys appwidget のこよみの部分）"; grep -B2 -A12 "jp.nippo.koyomi" out/dumpsys-appwidget.txt | head -80
 grep -c "$P" out/dumpsys-appwidget.txt
 grep -q "MonthWidget" out/dumpsys-appwidget.txt || ng "月のウィジェットが置かれていない"
 grep -q "TodayWidget" out/dumpsys-appwidget.txt || ng "今日のウィジェットが置かれていない"
