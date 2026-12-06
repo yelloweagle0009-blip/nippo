@@ -10,7 +10,8 @@ NG=""
 ng(){ echo "!!!! だめ：$1"; NG="$NG
  ・$1"; }
 shot(){ sleep 1.5; adb exec-out screencap -p > out/koyomi-$1.png; }
-dump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > out/ui.xml; }
+# 画面の文字を取る。動いているもの（広告など）があると取れないことがあるので、取れるまで3回やり直す
+dump(){ local r; for i in 1 2 3; do adb shell rm -f /sdcard/ui.xml; r=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1); echo "$r" | grep -q "dumped to" && break; echo "（画面の文字が取れない：$r）"; sleep 1; done; adb shell cat /sdcard/ui.xml > out/ui.xml; }
 # 画面の文字（正規表現）を探して、その真ん中を押す。見つからなければ下へ動かしてもう一度（最大6回）
 tap(){
   for k in 1 2 3 4 5 6 7; do
@@ -40,7 +41,7 @@ EOF
 }
 has(){ dump; grep -q -E "$1" out/ui.xml; }
 # 見つからなければ下へ動かして探す（最大4回）
-has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; return 1; }
+has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; has "$1" && return 0; echo "「$1」が見つからない。最後の画面の字："; grep -o 'text="[^"]*"' out/ui.xml | head -40; return 1; }
 top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
 # 日の番号（ユリウス日）
 jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
