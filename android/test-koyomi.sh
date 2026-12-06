@@ -225,22 +225,22 @@ shot 21-offdays-saved
 has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
-# 9) 自分の占い（四柱推命）：生まれを入れる → 命式が MiniWebtool と同じ（壬戌 庚戌 丁亥 甲辰）・日主は丁・吉は木と火
+# 9) 自分の占い（四柱推命）：生まれを入れる（MiniWebtool の例 1988/4/12 7:30）→ 日主は丁・吉は木と火
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
 tap "自分の占い" || ng "「自分の占い」が押せない"
 sleep 2
 fill(){ tap "$1" && adb shell input text "$2" && sleep 0.5; }
-fill "^年（例 1982）" 1982 || ng "生まれの「年」の欄が無い"
-fill "^月\\|" 10 || ng "生まれの「月」の欄が無い"
-fill "^日\\|" 31 || ng "生まれの「日」の欄が無い"
+fill "^年（例 1990）" 1988 || ng "生まれの「年」の欄が無い"
+fill "^月\\|" 4 || ng "生まれの「月」の欄が無い"
+fill "^日\\|" 12 || ng "生まれの「日」の欄が無い"
 fill "^時（0〜23）" 7 || ng "生まれの「時」の欄が無い"
 fill "^分\\|" 30 || ng "生まれの「分」の欄が無い"
 shot 22-birth
 tap "^決める" || ng "「決める」が押せない"
 sleep 2
 shot 23-fortune
-has "1982年10月31日 7:30 生まれ" || ng "生まれが保存されていない"
+has "1988年4月12日 7:30 生まれ" || ng "生まれが保存されていない"
 has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
 has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
 shot 24-fortune-2
