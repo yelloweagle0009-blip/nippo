@@ -59,7 +59,7 @@ final class Ads {
     private static void load(Activity a, FrameLayout box) {
         if (box.getChildCount() > 0) return;     // もう出している
         AdView v = new AdView(a);
-        v.setAdUnitId(BuildConfig.AD_UNIT);
+        v.setAdUnitId(jp.nippo.unkou.BuildConfig.AD_UNIT);
         int widthDp = Math.round(a.getResources().getDisplayMetrics().widthPixels / a.getResources().getDisplayMetrics().density);
         v.setAdSize(AdSize.getLargeAnchoredAdaptiveBannerAdSize(a, widthDp));
         box.addView(v);
