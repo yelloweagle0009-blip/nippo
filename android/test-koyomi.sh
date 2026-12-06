@@ -90,7 +90,7 @@ sleep 3
 shot 6-event-saved
 adb shell content query --uri content://com.android.calendar/events --projection _id:title:dtstart:calendar_id | tee out/events.txt
 grep -q KoyomiShiken out/events.txt || ng "予定がスマホのカレンダーに入っていない"
-has "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
+has_scroll "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
 
 # 3) アラームを作る（はじめの設定：6:00 月〜金・祝日は休み）
 tap "\|アラーム$" || ng "「⏰」が押せない"
@@ -245,8 +245,8 @@ has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（
 has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
 shot 24-fortune-2
 # 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
-for k in 1 2 3; do adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "24-fortune-list-$k"; done
-has "日ごとの運勢|印綬：学び|甲寅|乙卯|丙辰" || ng "日ごとの運勢の一覧が出ない"
+has_scroll "日ごとの運勢" || ng "日ごとの運勢の一覧が出ない"
+for k in 1 2 3; do shot "24-fortune-list-$k"; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; done
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
