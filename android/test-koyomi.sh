@@ -288,11 +288,16 @@ done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
-ZW=0; has "ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)" && ZW=1
-adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
-shot 15b-home-widgets-2
-# ウィジェットは1ページ目か2ページ目に置かれる（ホーム画面の空き具合で変わる）ので、両方で探す
-[ $ZW = 1 ] || has "ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)" || ng "今日のウィジェットにズバリが出ない"
+# ウィジェットは1〜3ページ目のどこかに置かれる（ホーム画面の空き具合で変わる）。描かれるまで少し待つこともあるので、各ページで2回見る
+ZWPAT="ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)"
+ZW=0
+for pg in 1 2 3; do
+  [ $pg = 1 ] || { adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3; }
+  [ $pg = 2 ] && shot 15b-home-widgets-2
+  for t in 1 2; do has "$ZWPAT" && { ZW=1; break; }; sleep 3; done
+  [ $ZW = 1 ] && { echo "ズバリのウィジェット：$pg ページ目"; break; }
+done
+[ $ZW = 1 ] || ng "今日のウィジェットにズバリが出ない"
 echo "最後に見たホーム画面の、ズバリの字："; grep -o 'text="ズバリ[^"]*"' out/ui.xml || { echo "（無し）画面にある字："; grep -o ' text="[^"]\+"' out/ui.xml | head -40; }
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
 # 「置かれたウィジェット」（Widgets: の欄）だけを見る（Providers: の欄は、置かなくても載るので見ない）
