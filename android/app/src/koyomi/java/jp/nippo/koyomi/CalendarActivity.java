@@ -119,7 +119,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         // 自分の占い（四柱推命）：押すと占いの画面
         fortune = Ui.bold(this, "", 15, Ui.PRIMARY);
         fortune.setPadding(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
-        fortune.setOnClickListener(v -> startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, selected)));
+        // 生まれを入れていれば「ズバリ×あなた」の説明、まだなら占いの画面（生まれを入れる）
+        fortune.setOnClickListener(v -> {
+            if (Store.chart(this) != null) showZubari(selected);
+            else startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, selected));
+        });
         panel.addView(fortune);
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -226,9 +230,9 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             fortune.setText("自分の占い（四柱推命）を見る ›");
             fortune.setTextColor(Ui.PRIMARY);
         } else {
-            int[] r = Shichu.daily(ch, d);
-            fortune.setText("あなたの運勢 " + Shichu.dailyText(ch, d) + " ›");
-            fortune.setTextColor(FortuneActivity.MARK_COLOR[r[1]]);
+            Awase.Result a = Awase.of(ch, d);
+            fortune.setText("ズバリ×あなた " + Awase.stars(a.stars) + "　運勢" + Shichu.MARK[a.daily[1]] + "・" + Shichu.TSUHEN[a.daily[0]] + " ›");
+            fortune.setTextColor(FortuneActivity.MARK_COLOR[a.daily[1]]);
         }
         moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
@@ -277,19 +281,22 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     /** ズバリの詳しい中身：向いていること・避けたいこと・あなたの運勢 */
     private void showZubari(int d) {
         Zubari.Result z = Zubari.of(d);
+        Shichu.Chart ch = Store.chart(this);
         StringBuilder sb = new StringBuilder();
-        sb.append("【向いていること】\n");
+        if (ch != null) sb.append(Awase.text(ch, d)).append("\n");
+        sb.append("【暦で向いていること】\n");
         for (String g : z.good) sb.append("・").append(g).append("\n");
         if (!z.avoid.isEmpty()) {
-            sb.append("\n【避けたいこと】\n");
+            sb.append("\n【暦で避けたいこと】\n");
             for (String a : z.avoid) sb.append("・").append(a).append("\n");
         }
-        Shichu.Chart ch = Store.chart(this);
-        if (ch != null) sb.append("\n【あなたの運勢（四柱推命）】\n").append(Shichu.dailyText(ch, d)).append("\n");
-        sb.append("\n（六曜・吉日・凶日の意味は、国立国会図書館「日本の暦」などの説明によります。楽しむための目安です）");
+        if (ch == null) sb.append("\n※ 生まれ（生年月日と時刻）を入れると、あなたの星と組み合わせた「ズバリ×あなた」も出ます。\n");
+        sb.append("\n（六曜・吉日・凶日の意味は、国立国会図書館「日本の暦」などの説明によります。")
+                .append(ch != null ? Awase.METHOD : "楽しむための目安です。").append("）");
         new AlertDialog.Builder(this).setTitle(Ui.md(d) + "　" + z.headline).setMessage(sb.toString())
                 .setPositiveButton("閉じる", null)
                 .setNeutralButton("言葉の意味", (dd, w) -> startActivity(new Intent(this, GuideActivity.class)))
+                .setNegativeButton("自分の占い", (dd, w) -> startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, d)))
                 .show();
     }
 

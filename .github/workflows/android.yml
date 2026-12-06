@@ -258,7 +258,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete koyomi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create koyomi koyomi.apk --repo "${{ github.repository }}" --latest=false --title "こよみ（カレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "祝日が赤く、大安などの六曜・旧暦が見やすいカレンダーと、祝日や自分の休みの日は鳴らない目覚ましアラームのアプリです。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。"
+          gh release create koyomi koyomi.apk --repo "${{ github.repository }}" --latest=false --title "ズバリ暦（占いカレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "その日がどんな日かをズバリ教えてくれる占いカレンダー（六曜・吉日・凶日・干支・自分の四柱推命）と、祝日や自分の休みの日は鳴らない目覚ましアラームのアプリです。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。"
   release:
     needs: [build, test, test36, test-cam]
     if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない

@@ -251,7 +251,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
 shot 25-calendar-fortune
-has "あなたの運勢 大吉 印綬" || ng "2026/12/6 の運勢が「大吉 印綬」になっていない"
+has "ズバリ×あなた ★★★☆☆　運勢大吉・印綬" || ng "2026/12/6 のズバリ×あなたが「★3・運勢大吉・印綬」になっていない"
 has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
 # ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
@@ -260,8 +260,12 @@ has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "202
 tap "^ズバリ" || ng "ズバリが押せない"
 sleep 2
 shot 26-zubari
-has "向いていること" || ng "ズバリを押しても「向いていること」が出ない"
+has "ズバリ×あなた　★★★★★" || ng "2026/12/16 のズバリ×あなたが★5になっていない"
+has "勉強・資格・習いごとを始めるのに向く日" || ng "2026/12/16 のズバリ×あなたの説明が出ない"
+has "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
 has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+# 説明の下の方も目で確かめるため、実際に動かして画面を残す
+for k in 2 3 4; do adb shell input swipe $((SW/2)) $((SH*2/3)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "26-zubari-$k"; done
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
@@ -296,10 +300,20 @@ echo "---- 置かれたウィジェット"; grep -E "provider=|ProviderId" out/p
 grep -q "MonthWidget" out/placed-widgets.txt || ng "月のウィジェットが置かれていない"
 grep -q "TodayWidget" out/placed-widgets.txt || ng "今日のウィジェットが置かれていない"
 
+# アプリの一覧（ホーム画面を下から上へ）に「ズバリ暦」のアイコンと名前が出るか
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe $((SW/2)) $((SH*9/10)) $((SW/2)) $((SH/5)) 400; sleep 3
+shot 27-app-list
+has_scroll "ズバリ暦" || ng "アプリの一覧に「ズバリ暦」が無い"
+# 一覧の下の方（ズバリ暦の名前まで）を目で確かめるため、実際に動かして画面を残す
+adb shell input swipe $((SW/2)) $((SH*4/5)) $((SW/2)) $((SH/5)) 1500; sleep 2
+shot 27-app-list-2
+adb shell input keyevent KEYCODE_HOME; sleep 1
+
 # 落ちた記録
 adb logcat -d -b crash > out/crash.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
 if grep -q "$P" out/crash.txt; then cat out/crash.txt | tail -60; ng "アプリが落ちた"; fi
 
 if [ -n "$NG" ]; then echo "==== だめだったこと：$NG"; exit 1; fi
-echo "==== こよみ：全部合格"
+echo "==== ズバリ暦：全部合格"
