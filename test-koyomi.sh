@@ -1,0 +1,301 @@
+#!/bin/bash
+# こよみ（カレンダー＋アラーム）を、エミュレーター（パソコンの中の Android）で試す
+#  1) カレンダーが出るか（今月・祝日の多い月）  2) 予定を足すと Google カレンダーと同じ所に入るか
+#  3) アラームを作ると Android の目覚ましに登録されるか  4)「自分の休み」にした日は「お休み」と出るか
+#  5) 試しに鳴らす → 鳴っている画面が出て、止めると消えるか  6) ウィジェットを置けるか
+#  結果の画像は out/ に置く。どれか1つでもだめなら最後に失敗で終わる
+P=jp.nippo.koyomi
+mkdir -p out
+NG=""
+ng(){ echo "!!!! だめ：$1"; NG="$NG
+ ・$1"; }
+shot(){ sleep 1.5; adb exec-out screencap -p > out/koyomi-$1.png; }
+dump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > out/ui.xml; }
+# 画面の文字（正規表現）を探して、その真ん中を押す。見つからなければ下へ動かしてもう一度（最大6回）
+tap(){
+  for k in 1 2 3 4 5 6 7; do
+    dump
+    XY=$(python3 - "$1" "$SH" <<'EOF'
+import re,sys
+pat=re.compile(sys.argv[1]); SH=int(sys.argv[2])
+x=open('out/ui.xml',encoding='utf-8').read()
+for m in re.finditer(r'<node [^>]*>',x):
+    n=m.group(0)
+    t=re.search(r' text="([^"]*)"',n); d=re.search(r'content-desc="([^"]*)"',n)
+    hi=re.search(r' hint="([^"]*)"',n)
+    s=(t.group(1) if t else '')+'|'+(d.group(1) if d else '')
+    if hi and hi.group(1) and not (t and t.group(1)): s=hi.group(1)+'|'+(d.group(1) if d else '')   # 空の入力欄は、薄い字の説明（hint）で探す
+    if pat.search(s):
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
+        x1,y1,x2,y2=map(int,b.groups())
+        # 画面の端に少しだけ見えている部品は押し損ねるので、もっと見える所まで動かしてから押す
+        if y2 - y1 < 16: continue
+        print((x1+x2)//2,(y1+y2)//2); break
+EOF
+)
+    if [ -n "$XY" ]; then adb shell input tap $XY; echo "押した：$1 ($XY)"; return 0; fi
+    adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2
+  done
+  echo "見つからない：$1"; return 1
+}
+has(){ dump; grep -q -E "$1" out/ui.xml; }
+# 見つからなければ下へ動かして探す（最大4回）
+has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; return 1; }
+top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
+# 日の番号（ユリウス日）
+jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
+
+adb install -r koyomi.apk || exit 1
+SIZE=$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1); SW=${SIZE%x*}; SH=${SIZE#*x}
+echo "画面の大きさ：$SIZE"
+for x in READ_CALENDAR WRITE_CALENDAR POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$x; done
+adb shell settings put global auto_time 1
+
+# 試し用のカレンダー（Google アカウントの代わり。スマホの中だけのカレンダー）
+adb shell content insert --uri "content://com.android.calendar/calendars?caller_is_syncadapter=true\&account_name=koyomi_test\&account_type=LOCAL" \
+  --bind account_name:s:koyomi_test --bind account_type:s:LOCAL --bind name:s:test --bind calendar_displayName:s:test \
+  --bind calendar_color:i:-16744448 --bind calendar_access_level:i:700 --bind ownerAccount:s:koyomi_test --bind visible:i:1 --bind sync_events:i:1
+adb shell content query --uri content://com.android.calendar/calendars --projection _id:calendar_displayName:account_type
+
+# 1) カレンダー
+adb logcat -c
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity
+sleep 3
+shot 1-month
+top | grep -q CalendarActivity || ng "カレンダーの画面が出ない"
+has "[0-9]{4}年" || ng "上の帯に「〇年」が出ない"
+has "[0-9]+月" || ng "上の帯に「〇月」が出ない"
+# 祝日の多い月：2027年1月（元日・成人の日）、2026年5月（ゴールデンウィーク）
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 1 11)
+shot 2-2027-01
+has "成人の日" || ng "2027/1/11 を開いても「成人の日」が出ない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 5 3)
+shot 3-2026-05
+has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出ない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
+shot 4-2026-12-09
+has "大安" || ng "2026/12/9（大安）を開いても「大安」が出ない"
+
+# 2) 予定を足す（今日）
+T=$(python3 -c "import datetime;print(datetime.date.today().toordinal()+1721425)")
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
+sleep 2
+tap "＋予定" || ng "「＋予定」が押せない"
+sleep 2
+shot 5-event-edit
+adb shell input text "KoyomiShiken"
+sleep 1
+tap "^保存" || ng "予定の「保存」が押せない"
+sleep 3
+shot 6-event-saved
+adb shell content query --uri content://com.android.calendar/events --projection _id:title:dtstart:calendar_id | tee out/events.txt
+grep -q KoyomiShiken out/events.txt || ng "予定がスマホのカレンダーに入っていない"
+has_scroll "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
+
+# 3) アラームを作る（はじめの設定：6:00 月〜金・祝日は休み）
+tap "\|アラーム$" || ng "「⏰」が押せない"
+sleep 2
+tap "＋ 足す" || ng "「＋ 足す」が押せない"
+sleep 2
+shot 7-alarm-edit
+tap "^保存" || ng "アラームの「保存」が押せない"
+sleep 2
+shot 8-alarm-list
+adb shell dumpsys alarm > out/dumpsys-alarm.txt
+grep -B2 -A8 "$P" out/dumpsys-alarm.txt | head -60
+grep -q "$P" out/dumpsys-alarm.txt || ng "Android の目覚ましに登録されていない"
+has "次は " || ng "一覧に「次は 〜」が出ない"
+
+# 4) 次の平日（明日より後）を「自分の休み」にする → 一覧に「お休み：… 自分の休み」
+D=$(python3 - <<'EOF'
+import datetime
+d=datetime.date.today()+datetime.timedelta(days=2)
+while d.weekday()>=5: d+=datetime.timedelta(days=1)
+print(d.year,d.month,d.day)
+EOF
+)
+set -- $D
+OFF=$(jdn $1 $2 $3)
+echo "休みにする日：$D（$OFF）"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $OFF
+sleep 2
+dump
+# 月の表（MonthView）の位置から、その日のマスの真ん中を計算して長押し
+DENS=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
+echo "画面の細かさ：$DENS"
+XY=$(python3 - $1 $2 $3 $DENS <<'EOF'
+import re,sys,datetime
+y,m,d,dpi=map(int,sys.argv[1:])
+x=open('out/ui.xml',encoding='utf-8').read()
+best=None
+for n in re.findall(r'<node [^>]*>',x):
+    if 'class="android.view.View"' in n:
+        b=list(map(int,re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n).groups()))
+        if best is None or (b[2]-b[0])*(b[3]-b[1])>(best[2]-best[0])*(best[3]-best[1]): best=b
+x1,y1,x2,y2=best
+first=datetime.date(y,m,1); shift=(first.weekday()+1)%7  # 日曜はじまり
+start=first-datetime.timedelta(days=shift)
+nxt=datetime.date(y+(m==12),m%12+1,1); last=nxt-datetime.timedelta(days=1)
+rows=(last-start).days//7+1
+idx=(datetime.date(y,m,d)-start).days
+dens=dpi/160.0
+hh=26*dens*1.05  # 曜日の見出しの高さ（文字の大きさ「中」）
+cw=(x2-x1)/7; ch=(y2-y1-hh)/rows
+print(int(x1+(idx%7+0.5)*cw), int(y1+hh+(idx//7+0.5)*ch))
+EOF
+)
+echo "長押し：$XY（月の表の位置：$(python3 -c "
+import re
+x=open('out/ui.xml',encoding='utf-8').read()
+print([n for n in re.findall(r'<node [^>]*class=\"android.view.View\"[^>]*>',x)][:2])" | grep -oE 'bounds="[^"]*"' | head -2 | tr '\n' ' ')）"
+adb shell input swipe $XY $XY 1200
+sleep 2
+shot 9-longpress
+if has "休みにする"; then echo "長押しで選択肢が出た"; adb shell input keyevent KEYCODE_BACK; sleep 1
+else ng "日付を長押ししても選択肢が出ない"; fi
+# 同じ選択肢を「休み・アラーム」の釦から出して、有給にする
+tap "休み・アラーム" || ng "「休み・アラーム」が押せない"
+sleep 2
+tap "^休みにする" || ng "「休みにする」が出ない"
+sleep 2
+tap "^有給\|" || ng "休みの種類「有給」が出ない"
+sleep 2
+shot 10-offday
+has "有給" || ng "休みにした日に「有給」と出ない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
+sleep 1
+tap "\|アラーム$"
+sleep 2
+shot 11-alarm-list-off
+has "お休み：.*有給" || ng "有給にした日が、アラームの一覧で「お休み：… 有給」になっていない"
+
+# 5) 試しに鳴らす → 鳴っている画面 → 止める
+tap "月〜金" || ng "アラームを開けない"
+sleep 2
+tap "試しに鳴らす" || ng "「試しに鳴らす」が押せない"
+sleep 4
+shot 12-ringing
+top | tee out/top-ring.txt
+grep -q RingActivity out/top-ring.txt || ng "鳴っている画面が出ない"
+adb shell dumpsys audio > out/dumpsys-audio.txt
+grep -i -E "USAGE_ALARM|usage=4" out/dumpsys-audio.txt | head -5
+tap "^止める\|" || ng "「止める」が押せない"
+sleep 3
+shot 13-stopped
+top | grep -q RingActivity && ng "止めても鳴っている画面が消えない"
+adb shell dumpsys activity services $P | grep -q RingService && ng "止めても音の係が止まらない"
+
+# 7) 暦注：2026/12/16 は天赦日・一粒万倍日（国立国会図書館の決め方／ベストカレンダーの一覧と同じ）、12/24 は満月
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+shot 16-tensha
+has "天赦日" || ng "2026/12/16 に「天赦日」が出ない"
+has "一粒万倍日" || ng "2026/12/16 に「一粒万倍日」が出ない"
+has "甲子の日" || ng "2026/12/16 に「甲子の日」が出ない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 24)
+sleep 2
+shot 17-fullmoon
+has "満月（10:28）" || ng "2026/12/24 に「満月（10:28）」が出ない（国立天文台：10時28分）"
+# 月の満ち欠けの画面（月の絵を押す）
+tap "\|月の満ち欠け$" || ng "月の絵が押せない"
+sleep 2
+shot 18-moon
+has "月齢 15.1　満月 10:28" || ng "月の満ち欠けの画面に 12/24 の満月（月齢15.1・10:28）が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+# 暦の言葉の意味（日付の欄を押す）
+tap "押すと言葉の意味" || ng "日付の欄が押せない"
+sleep 2
+shot 19-guide
+has "大安（たいあん）" || ng "意味の画面に大安が出ない"
+has_scroll "天赦日（てんしゃにち）" || ng "意味の画面に天赦日が出ない"
+shot 19b-guide-kichi
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 8) 仕事の休みをまとめて登録（年末年始）
+tap "\|アラーム$"; sleep 2
+tap "仕事の休みを登録する" || ng "アラームの一覧から「仕事の休みを登録する」が押せない"
+sleep 2
+shot 20-offdays
+tap "^年末年始\|" || ng "「年末年始」が押せない"
+sleep 2
+has_scroll "選んだ日：6日" || ng "年末年始で6日（12/29〜1/3）が選ばれない"
+tap "選んだ日を「年末年始」にする" || ng "「選んだ日を年末年始にする」が押せない"
+sleep 2
+shot 21-offdays-saved
+has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 9) 自分の占い（四柱推命）：生まれを入れる → 命式が MiniWebtool と同じ（壬戌 庚戌 丁亥 甲辰）・日主は丁・吉は木と火
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+tap "自分の占い" || ng "「自分の占い」が押せない"
+sleep 2
+fill(){ tap "$1" && adb shell input text "$2" && sleep 0.5; }
+fill "^年（例 1982）" 1982 || ng "生まれの「年」の欄が無い"
+fill "^月\\|" 10 || ng "生まれの「月」の欄が無い"
+fill "^日\\|" 31 || ng "生まれの「日」の欄が無い"
+fill "^時（0〜23）" 7 || ng "生まれの「時」の欄が無い"
+fill "^分\\|" 30 || ng "生まれの「分」の欄が無い"
+shot 22-birth
+tap "^決める" || ng "「決める」が押せない"
+sleep 2
+shot 23-fortune
+has "1982年10月31日 7:30 生まれ" || ng "生まれが保存されていない"
+has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
+has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
+shot 24-fortune-2
+# 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
+has_scroll "日ごとの運勢" || ng "日ごとの運勢の一覧が出ない"
+for k in 1 2 3; do shot "24-fortune-list-$k"; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; done
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+shot 25-calendar-fortune
+has "あなたの運勢 大吉 印綬" || ng "2026/12/6 の運勢が「大吉 印綬」になっていない"
+has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
+# ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "2026/12/16 のズバリが「最強の開運日」になっていない"
+tap "^ズバリ" || ng "ズバリが押せない"
+sleep 2
+shot 26-zubari
+has "向いていること" || ng "ズバリを押しても「向いていること」が出ない"
+has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+# 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
+N=0
+for W in "月のカレンダーを置く" "今日（予定・アラーム）を置く"; do
+  N=$((N+1))
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity >/dev/null
+  sleep 2
+  tap "\|設定$" || ng "「⚙」が押せない"
+  sleep 2
+  [ $N = 1 ] && shot 14-settings
+  tap "$W" || ng "「$W」が押せない"
+  sleep 3
+  shot "15p-pin-$N-dialog"
+  tap "(?i)^(add|追加|ホーム画面に追加|add to home screen|add automatically)" || ng "ウィジェットを置く確認が出ない（$W）"
+  sleep 4
+  shot "15p-pin-$N-after"
+done
+adb shell input keyevent KEYCODE_HOME
+sleep 4
+shot 15-home-widgets
+adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
+shot 15b-home-widgets-2
+adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
+# 「置かれたウィジェット」（Widgets: の欄）だけを見る（Providers: の欄は、置かなくても載るので見ない）
+sed -n '/^ *Widgets:/,/^ *Hosts:/p' out/dumpsys-appwidget.txt > out/placed-widgets.txt
+echo "---- 置かれたウィジェット"; grep -E "provider=|ProviderId" out/placed-widgets.txt | head -20
+grep -q "MonthWidget" out/placed-widgets.txt || ng "月のウィジェットが置かれていない"
+grep -q "TodayWidget" out/placed-widgets.txt || ng "今日のウィジェットが置かれていない"
+
+# 落ちた記録
+adb logcat -d -b crash > out/crash.txt
+adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
+if grep -q "$P" out/crash.txt; then cat out/crash.txt | tail -60; ng "アプリが落ちた"; fi
+
+if [ -n "$NG" ]; then echo "==== だめだったこと：$NG"; exit 1; fi
+echo "==== こよみ：全部合格"
