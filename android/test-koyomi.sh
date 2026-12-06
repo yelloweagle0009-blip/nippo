@@ -310,6 +310,22 @@ adb shell input swipe $((SW/2)) $((SH*4/5)) $((SW/2)) $((SH/5)) 1500; sleep 2
 shot 27-app-list-2
 adb shell input keyevent KEYCODE_HOME; sleep 1
 
+# 生まれを消す（プライバシー）：占いの画面の「生まれを消す」→「消す」で、入れる前の画面に戻る
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+tap "^ズバリ×あなた" || ng "カレンダーの「ズバリ×あなた」が押せない"
+sleep 2
+tap "^自分の占い$" || ng "ズバリの説明の「自分の占い」が押せない"
+sleep 2
+tap "^生まれを消す" || ng "「生まれを消す」が押せない"
+sleep 1
+shot 28-birth-delete
+tap "^消す" || ng "生まれを消す確認の「消す」が押せない"
+sleep 2
+has "生年月日と生まれた時刻を入れる" || ng "生まれを消しても、入れる前の画面に戻らない"
+shot 28-birth-deleted
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # 落ちた記録
 adb logcat -d -b crash > out/crash.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
