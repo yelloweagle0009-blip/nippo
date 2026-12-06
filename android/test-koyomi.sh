@@ -283,6 +283,7 @@ done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
+has "ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)" || ng "今日のウィジェットにズバリが出ない"
 adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
 shot 15b-home-widgets-2
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
