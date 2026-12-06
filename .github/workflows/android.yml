@@ -80,7 +80,16 @@ jobs:
         env:
           NIPPO_VCODE: ${{ github.run_number }}
           NIPPO_VNAME: 1.${{ github.run_number }}
-        run: gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease bundleKoyomiRelease --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease bundleKoyomiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+      # 失敗したときだけ、長い記録の中から「何がだめだったか」の行だけを出す（記録が長すぎて画面で切れるため）
+      - name: ビルドが失敗した理由
+        if: failure()
+        working-directory: android
+        run: |
+          grep -n -E "error:|warning: \[|What went wrong|FAILURE:|Could not|Execution failed|> Task .*FAILED|Caused by" build.log | grep -v -E "^[0-9]+:\s+at " | head -80 || true
       - run: |
           cp android/app/build/outputs/apk/nippo/release/app-nippo-release.apk unkou-nippo.apk
           cp android/app/build/outputs/apk/taiki/release/app-taiki-release.apk taiki-alarm.apk
