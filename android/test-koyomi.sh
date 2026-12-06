@@ -347,6 +347,55 @@ shot 29-remove-ads
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# 10) Google Play に載せる画面（API 36 のときだけ）。ふつうのスマホの大きさ（1080×1920）にして撮る
+#  ・広告の試し用の表示が写らないよう、機内モードにしてからアプリを開き直す
+#  ・上の帯（時刻・電池）は「デモの表示」でそろえる
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "36" ]; then
+  OSW=$SW; OSH=$SH
+  adb shell am force-stop $P
+  adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; sleep 3
+  adb shell wm size 1080x1920; adb shell wm density 440; sleep 3
+  SW=1080; SH=1920
+  adb shell settings put global sysui_demo_allowed 1
+  adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0900 >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile hide -e airplane hide >/dev/null
+  adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+  # 生まれを入れ直す（上で消したため）
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 3
+  tap "自分の占い" || ng "（Play の画面）「自分の占い」が押せない"
+  sleep 2
+  fill "^年（例 1990）" 1988; fill "^月\\|" 4; fill "^日\\|" 12; fill "^時（0〜23）" 7; fill "^分\\|" 30
+  tap "^決める" || ng "（Play の画面）「決める」が押せない"
+  sleep 2
+  shot store-4-fortune
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 3
+  shot store-1-calendar
+  has "ズバリ：最強の開運日" || ng "（Play の画面）カレンダーにズバリが出ない"
+  tap "^ズバリ：" || ng "（Play の画面）ズバリが押せない"
+  sleep 2; shot store-2-zubari
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  tap "^ズバリ×あなた" || ng "（Play の画面）ズバリ×あなたが押せない"
+  sleep 2; shot store-3-awase
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  tap "\\|アラーム$" || ng "（Play の画面）アラームが押せない"
+  sleep 2; shot store-5-alarm
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell input keyevent KEYCODE_HOME; sleep 4
+  for pg in 1 2 3 4; do
+    has "$ZWPAT" && { shot store-6-widget; break; }
+    adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
+  done
+  [ -f out/koyomi-store-6-widget.png ] || ng "（Play の画面）ウィジェットのあるホーム画面が見つからない"
+  for f in out/koyomi-store-*.png; do python3 -c "import struct,sys;d=open(sys.argv[1],'rb').read(24);print(sys.argv[1],struct.unpack('>II',d[16:24]))" "$f"; done
+  adb shell am broadcast -a com.android.systemui.demo -e command exit >/dev/null
+  adb shell wm size reset; adb shell wm density reset
+  adb shell cmd connectivity airplane-mode disable; adb shell svc wifi enable; adb shell svc data enable
+  SW=$OSW; SH=$OSH
+fi
+
 # 落ちた記録
 adb logcat -d -b crash > out/crash.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
