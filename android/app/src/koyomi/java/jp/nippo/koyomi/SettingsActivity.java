@@ -162,7 +162,7 @@ public class SettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported()) {
             m.requestPinAppWidget(new android.content.ComponentName(this, cls), null, null);
         } else {
-            Toast.makeText(this, "ホーム画面を長押し →「ウィジェット」→「こよみ」から置いてください", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "ホーム画面を長押し →「ウィジェット」→「ズバリ暦」から置いてください", Toast.LENGTH_LONG).show();
         }
     }
 
