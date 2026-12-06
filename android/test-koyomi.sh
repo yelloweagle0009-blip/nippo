@@ -328,6 +328,19 @@ has "生年月日と生まれた時刻を入れる" || ng "生まれを消して
 shot 28-birth-deleted
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# 広告：カレンダーの画面の下に広告（試し用）が出るか。設定に「広告を消す（買い切り）」があり、押しても落ちないか
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 8
+shot 29-calendar-ad
+tap "\|設定$" || ng "「⚙」が押せない"
+sleep 2
+has_scroll "広告を消す（買い切り）" || ng "設定に「広告を消す（買い切り）」が無い"
+tap "^広告を消す（買い切り）" || ng "「広告を消す（買い切り）」が押せない"
+sleep 4
+shot 29-remove-ads
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # 落ちた記録
 adb logcat -d -b crash > out/crash.txt
 adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
