@@ -36,6 +36,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     private TextView fortune, zubari;
     static final int[] TONE_COLOR = {0xFF757575, 0xFF00796B, 0xFF00796B, 0xFFE65100};  // 控えめ・ふつう・よい・とてもよい
     private LinearLayout dayList;
+    private ScrollView daySv;
+    private int shownDay = Integer.MIN_VALUE;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private int loadSeq = 0;
@@ -134,13 +136,15 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         al.leftMargin = Ui.dp(this, 6);
         btns.addView(add, al);
         panel.addView(btns);
-        ScrollView sv = new ScrollView(this);
         dayList = new LinearLayout(this);
         dayList.setOrientation(LinearLayout.VERTICAL);
         dayList.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 10));
-        sv.addView(dayList);
-        panel.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
+        panel.addView(dayList);
+        // 下の欄は全体を上下に動かせるようにする（画面の小さいスマホでも釦や予定が隠れないように）
+        daySv = new ScrollView(this);
+        daySv.setBackgroundColor(0xFFF5F5F5);
+        daySv.addView(panel);
+        root.addView(daySv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
         setContentView(root);
 
         selected = getIntent().getIntExtra(EXTRA_DAY, EventRepo.today());
@@ -210,6 +214,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
 
     private void showDay() {
         int d = selected;
+        if (d != shownDay) { shownDay = d; daySv.scrollTo(0, 0); }   // 別の日を選んだら欄の一番上から見せる
         dayHead.setText(Ui.md(d));
         dayHead.setTextColor(Ui.dayColor(d));
         Zubari.Result z = Zubari.of(d);
