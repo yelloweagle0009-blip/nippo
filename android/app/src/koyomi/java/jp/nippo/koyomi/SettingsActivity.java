@@ -115,6 +115,7 @@ public class SettingsActivity extends Activity {
                 + "・アラームは Android の目覚ましの仕組みで鳴らすので、電池の節約中でも時刻どおりに鳴ります。", 14, Ui.SUB));
 
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
     }
 
     interface IntCb { void on(int i); }

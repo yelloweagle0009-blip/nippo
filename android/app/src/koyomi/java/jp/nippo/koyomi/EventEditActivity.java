@@ -163,6 +163,7 @@ public class EventEditActivity extends Activity {
         f.addView(memo, Ui.lp(this, 10));
 
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
         updateTimes();
         if (isNew) title.requestFocus();
     }

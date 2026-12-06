@@ -50,6 +50,7 @@ public class MoonActivity extends Activity {
         sv.addView(list);
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
         show();
     }
 

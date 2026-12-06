@@ -178,6 +178,7 @@ public class AlarmEditActivity extends Activity {
         f.addView(preview);
 
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
         paintDays();
         updatePreview();
     }

@@ -92,6 +92,7 @@ public class RingActivity extends Activity {
         sl.topMargin = Ui.dp(this, 18);
         root.addView(stop, sl);
         setContentView(root);
+        Ui.edge(this, 0xFF102027);
 
         IntentFilter f = new IntentFilter(ACTION_FINISH);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(fin, f, Context.RECEIVER_NOT_EXPORTED);
