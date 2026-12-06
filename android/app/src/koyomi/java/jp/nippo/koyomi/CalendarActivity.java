@@ -33,7 +33,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     private MonthView mv;
     private TextView title, dayHead, daySub;
     private MoonView moon;
+    private TextView fortune, zubari;
+    static final int[] TONE_COLOR = {0xFF757575, 0xFF00796B, 0xFF00796B, 0xFFE65100};  // 控えめ・ふつう・よい・とてもよい
     private LinearLayout dayList;
+    private ScrollView daySv;
+    private int shownDay = Integer.MIN_VALUE;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private int loadSeq = 0;
@@ -106,7 +110,17 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         // 押すと、暦の言葉の意味
         heads.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
         head.addView(heads, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        // ズバリ今日はこんな日（押すと、向いていること・避けたいこと）
+        zubari = Ui.bold(this, "", 16, Ui.PRIMARY);
+        zubari.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), 0);
+        zubari.setOnClickListener(v -> showZubari(selected));
+        panel.addView(zubari);
         panel.addView(head);
+        // 自分の占い（四柱推命）：押すと占いの画面
+        fortune = Ui.bold(this, "", 15, Ui.PRIMARY);
+        fortune.setPadding(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
+        fortune.setOnClickListener(v -> startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, selected)));
+        panel.addView(fortune);
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
@@ -122,13 +136,15 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         al.leftMargin = Ui.dp(this, 6);
         btns.addView(add, al);
         panel.addView(btns);
-        ScrollView sv = new ScrollView(this);
         dayList = new LinearLayout(this);
         dayList.setOrientation(LinearLayout.VERTICAL);
         dayList.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), Ui.dp(this, 10));
-        sv.addView(dayList);
-        panel.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
+        panel.addView(dayList);
+        // 下の欄は全体を上下に動かせるようにする（画面の小さいスマホでも釦や予定が隠れないように）
+        daySv = new ScrollView(this);
+        daySv.setBackgroundColor(0xFFF5F5F5);
+        daySv.addView(panel);
+        root.addView(daySv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
         setContentView(root);
 
         selected = getIntent().getIntExtra(EXTRA_DAY, EventRepo.today());
@@ -198,9 +214,22 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
 
     private void showDay() {
         int d = selected;
+        if (d != shownDay) { shownDay = d; daySv.scrollTo(0, 0); }   // 別の日を選んだら欄の一番上から見せる
         dayHead.setText(Ui.md(d));
         dayHead.setTextColor(Ui.dayColor(d));
+        Zubari.Result z = Zubari.of(d);
+        zubari.setText("ズバリ：" + z.headline + " ›");
+        zubari.setTextColor(TONE_COLOR[z.tone + 1]);
         daySub.setText(dayInfo(d));
+        Shichu.Chart ch = Store.chart(this);
+        if (ch == null) {
+            fortune.setText("自分の占い（四柱推命）を見る ›");
+            fortune.setTextColor(Ui.PRIMARY);
+        } else {
+            int[] r = Shichu.daily(ch, d);
+            fortune.setText("あなたの運勢 " + Shichu.dailyText(ch, d) + " ›");
+            fortune.setTextColor(FortuneActivity.MARK_COLOR[r[1]]);
+        }
         moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
         if (!EventRepo.canRead(this)) {
@@ -243,6 +272,25 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         sb.append("\n").append(moonText(d));
         span(sb, "\n押すと言葉の意味 ›", Ui.PRIMARY, false);
         return sb;
+    }
+
+    /** ズバリの詳しい中身：向いていること・避けたいこと・あなたの運勢 */
+    private void showZubari(int d) {
+        Zubari.Result z = Zubari.of(d);
+        StringBuilder sb = new StringBuilder();
+        sb.append("【向いていること】\n");
+        for (String g : z.good) sb.append("・").append(g).append("\n");
+        if (!z.avoid.isEmpty()) {
+            sb.append("\n【避けたいこと】\n");
+            for (String a : z.avoid) sb.append("・").append(a).append("\n");
+        }
+        Shichu.Chart ch = Store.chart(this);
+        if (ch != null) sb.append("\n【あなたの運勢（四柱推命）】\n").append(Shichu.dailyText(ch, d)).append("\n");
+        sb.append("\n（六曜・吉日・凶日の意味は、国立国会図書館「日本の暦」などの説明によります。楽しむための目安です）");
+        new AlertDialog.Builder(this).setTitle(Ui.md(d) + "　" + z.headline).setMessage(sb.toString())
+                .setPositiveButton("閉じる", null)
+                .setNeutralButton("言葉の意味", (dd, w) -> startActivity(new Intent(this, GuideActivity.class)))
+                .show();
     }
 
     static String moonText(int d) {

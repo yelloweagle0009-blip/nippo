@@ -64,8 +64,15 @@ public class TodayWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.holiday, top.toString());
             v.setTextColor(R.id.holiday, hol != null ? MonthView.RED : 0xFF2E7D32);
         } else v.setViewVisibility(R.id.holiday, View.GONE);
+        // ズバリ（短い言い方で1行）。色は カレンダーの画面と同じ
+        Zubari.Result z = Zubari.of(d);
+        v.setTextViewText(R.id.zubari, "ズバリ " + z.shortText);
+        v.setTextColor(R.id.zubari, CalendarActivity.TONE_COLOR[z.tone + 1]);
+        // 運勢・吉日・凶日（1行）
         StringBuilder kb = new StringBuilder();
-        if (Store.showKichi(c)) for (String k : Koyomi.kichijitsu(d)) kb.append(kb.length() > 0 ? "・" : "★ ").append(k);
+        Shichu.Chart ch = Store.chart(c);
+        if (ch != null) { int[] r = Shichu.daily(ch, d); kb.append("運勢").append(Shichu.MARK[r[1]]); }
+        if (Store.showKichi(c)) { boolean first = true; for (String k : Koyomi.kichijitsu(d)) { kb.append(first ? (kb.length() > 0 ? " ★" : "★") : "・").append(k); first = false; } }
         if (Store.showKyo(c)) for (String k : Koyomi.kyojitsu(d)) kb.append(kb.length() > 0 ? "・" : "").append(k);
         if (kb.length() > 0) { v.setViewVisibility(R.id.kichi, View.VISIBLE); v.setTextViewText(R.id.kichi, kb.toString()); }
         else v.setViewVisibility(R.id.kichi, View.GONE);

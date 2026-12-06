@@ -22,7 +22,9 @@ x=open('out/ui.xml',encoding='utf-8').read()
 for m in re.finditer(r'<node [^>]*>',x):
     n=m.group(0)
     t=re.search(r' text="([^"]*)"',n); d=re.search(r'content-desc="([^"]*)"',n)
+    hi=re.search(r' hint="([^"]*)"',n)
     s=(t.group(1) if t else '')+'|'+(d.group(1) if d else '')
+    if hi and hi.group(1) and not (t and t.group(1)): s=hi.group(1)+'|'+(d.group(1) if d else '')   # 空の入力欄は、薄い字の説明（hint）で探す
     if pat.search(s):
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',n)
         x1,y1,x2,y2=map(int,b.groups())
@@ -88,7 +90,7 @@ sleep 3
 shot 6-event-saved
 adb shell content query --uri content://com.android.calendar/events --projection _id:title:dtstart:calendar_id | tee out/events.txt
 grep -q KoyomiShiken out/events.txt || ng "予定がスマホのカレンダーに入っていない"
-has "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
+has_scroll "KoyomiShiken" || ng "足した予定がカレンダーの画面に出ない"
 
 # 3) アラームを作る（はじめの設定：6:00 月〜金・祝日は休み）
 tap "\|アラーム$" || ng "「⏰」が押せない"
@@ -223,6 +225,45 @@ shot 21-offdays-saved
 has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# 9) 自分の占い（四柱推命）：生まれを入れる → 命式が MiniWebtool と同じ（壬戌 庚戌 丁亥 甲辰）・日主は丁・吉は木と火
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+tap "自分の占い" || ng "「自分の占い」が押せない"
+sleep 2
+fill(){ tap "$1" && adb shell input text "$2" && sleep 0.5; }
+fill "^年（例 1982）" 1982 || ng "生まれの「年」の欄が無い"
+fill "^月\\|" 10 || ng "生まれの「月」の欄が無い"
+fill "^日\\|" 31 || ng "生まれの「日」の欄が無い"
+fill "^時（0〜23）" 7 || ng "生まれの「時」の欄が無い"
+fill "^分\\|" 30 || ng "生まれの「分」の欄が無い"
+shot 22-birth
+tap "^決める" || ng "「決める」が押せない"
+sleep 2
+shot 23-fortune
+has "1982年10月31日 7:30 生まれ" || ng "生まれが保存されていない"
+has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
+has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
+shot 24-fortune-2
+# 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
+has_scroll "日ごとの運勢" || ng "日ごとの運勢の一覧が出ない"
+for k in 1 2 3; do shot "24-fortune-list-$k"; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; done
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
+sleep 2
+shot 25-calendar-fortune
+has "あなたの運勢 大吉 印綬" || ng "2026/12/6 の運勢が「大吉 印綬」になっていない"
+has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
+# ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 2
+has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "2026/12/16 のズバリが「最強の開運日」になっていない"
+tap "^ズバリ" || ng "ズバリが押せない"
+sleep 2
+shot 26-zubari
+has "向いていること" || ng "ズバリを押しても「向いていること」が出ない"
+has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
 for W in "月のカレンダーを置く" "今日（予定・アラーム）を置く"; do
@@ -242,6 +283,7 @@ done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
+has "ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)" || ng "今日のウィジェットにズバリが出ない"
 adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
 shot 15b-home-widgets-2
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
