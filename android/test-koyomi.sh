@@ -262,10 +262,10 @@ sleep 2
 shot 26-zubari
 has "ズバリ×あなた　★★★★★" || ng "2026/12/16 のズバリ×あなたが★5になっていない"
 has "勉強・資格・習いごとを始めるのに向く日" || ng "2026/12/16 のズバリ×あなたの説明が出ない"
-has_scroll "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
-shot 26b-zubari-2
-has_scroll "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
-shot 26c-zubari-3
+has "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
+has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+# 説明の下の方も目で確かめるため、実際に動かして画面を残す
+for k in 2 3 4; do adb shell input swipe $((SW/2)) $((SH*2/3)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "26-zubari-$k"; done
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
