@@ -42,7 +42,7 @@ android {
         koyomi {
             dimension 'app'
             applicationId 'jp.nippo.koyomi'
-            resValue 'string', 'app_name', 'こよみ'
+            resValue 'string', 'app_name', 'ズバリ暦'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
