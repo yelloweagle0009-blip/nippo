@@ -251,7 +251,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
 shot 25-calendar-fortune
-has "あなたの運勢 大吉 印綬" || ng "2026/12/6 の運勢が「大吉 印綬」になっていない"
+has "ズバリ×あなた ★★★☆☆　運勢大吉・印綬" || ng "2026/12/6 のズバリ×あなたが「★3・運勢大吉・印綬」になっていない"
 has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
 # ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
@@ -260,8 +260,12 @@ has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "202
 tap "^ズバリ" || ng "ズバリが押せない"
 sleep 2
 shot 26-zubari
-has "向いていること" || ng "ズバリを押しても「向いていること」が出ない"
-has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+has "ズバリ×あなた　★★★★★" || ng "2026/12/16 のズバリ×あなたが★5になっていない"
+has "勉強・資格・習いごとを始めるのに向く日" || ng "2026/12/16 のズバリ×あなたの説明が出ない"
+has_scroll "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
+shot 26b-zubari-2
+has_scroll "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
+shot 26c-zubari-3
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
