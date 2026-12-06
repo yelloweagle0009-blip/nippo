@@ -14,6 +14,8 @@ public final class Zubari {
 
     public static final class Result {
         public String headline;
+        /** ウィジェット用の短い言い方（8字まで） */
+        public String shortText;
         /** 0=ふつう 1=よい 2=とてもよい -1=控えめに（色分け用） */
         public int tone;
         public final List<String> good = new ArrayList<>();
@@ -29,20 +31,20 @@ public final class Zubari {
         boolean fujo = ky.contains("不成就日"), sanrin = ky.contains("三隣亡");
         boolean taian = rk == 0;
 
-        if (tensha && !fujo) { r.headline = manbai ? "最強の開運日（天赦日＋一粒万倍日）" : "最上の吉日（天赦日）"; r.tone = 2; }
-        else if (fujo && (tensha || manbai || taian)) { r.headline = "吉と凶が重なる日（不成就日）"; r.tone = 0; }
-        else if (manbai && taian) { r.headline = "始めごとに最高の日（大安＋一粒万倍日）"; r.tone = 2; }
-        else if (fujo) { r.headline = "始めごとは控えめにする日（不成就日）"; r.tone = -1; }
-        else if (taian) { r.headline = "何をするにもよい日（大安）"; r.tone = 1; }
-        else if (manbai) { r.headline = "新しく始めるのによい日（一粒万倍日）"; r.tone = 1; }
-        else if (tsuchinotomi || mi || tora) { r.headline = "お金のことによい日（" + (tsuchinotomi ? "己巳の日" : mi ? "巳の日" : "寅の日") + "）"; r.tone = 1; }
+        if (tensha && !fujo) { r.headline = manbai ? "最強の開運日（天赦日＋一粒万倍日）" : "最上の吉日（天赦日）"; r.shortText = manbai ? "最強の開運日" : "最上の吉日"; r.tone = 2; }
+        else if (fujo && (tensha || manbai || taian)) { r.headline = "吉と凶が重なる日（不成就日）"; r.shortText = "吉と凶が重なる"; r.tone = 0; }
+        else if (manbai && taian) { r.headline = "始めごとに最高の日（大安＋一粒万倍日）"; r.shortText = "始めごとに最高"; r.tone = 2; }
+        else if (fujo) { r.headline = "始めごとは控えめにする日（不成就日）"; r.shortText = "始めごと控えめ"; r.tone = -1; }
+        else if (taian) { r.headline = "何をするにもよい日（大安）"; r.shortText = "何をするにも吉"; r.tone = 1; }
+        else if (manbai) { r.headline = "新しく始めるのによい日（一粒万倍日）"; r.shortText = "始めるのに吉"; r.tone = 1; }
+        else if (tsuchinotomi || mi || tora) { r.headline = "お金のことによい日（" + (tsuchinotomi ? "己巳の日" : mi ? "巳の日" : "寅の日") + "）"; r.shortText = "お金のことに吉"; r.tone = 1; }
         else {
             switch (rk) {
-                case 5: r.headline = "静かに過ごす日（仏滅）"; r.tone = -1; break;
-                case 1: r.headline = "お昼に動く日（赤口：正午だけ吉）"; r.tone = -1; break;
-                case 2: r.headline = "午前中が勝負の日（先勝）"; r.tone = 0; break;
-                case 4: r.headline = "午後から動く日（先負）"; r.tone = 0; break;
-                default: r.headline = "祝い事によい日（友引）"; r.tone = 0; break;
+                case 5: r.headline = "静かに過ごす日（仏滅）"; r.shortText = "静かに過ごす"; r.tone = -1; break;
+                case 1: r.headline = "お昼に動く日（赤口：正午だけ吉）"; r.shortText = "正午だけ吉"; r.tone = -1; break;
+                case 2: r.headline = "午前中が勝負の日（先勝）"; r.shortText = "午前中が勝負"; r.tone = 0; break;
+                case 4: r.headline = "午後から動く日（先負）"; r.shortText = "午後から動く"; r.tone = 0; break;
+                default: r.headline = "祝い事によい日（友引）"; r.shortText = "祝い事に吉"; r.tone = 0; break;
             }
         }
 
