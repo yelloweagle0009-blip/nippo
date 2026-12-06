@@ -37,6 +37,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     static final int[] TONE_COLOR = {0xFF757575, 0xFF00796B, 0xFF00796B, 0xFFE65100};  // 控えめ・ふつう・よい・とてもよい
     private LinearLayout dayList;
     private ScrollView daySv;
+    private android.widget.FrameLayout adBox;
     private int shownDay = Integer.MIN_VALUE;
     private Map<Integer, List<EventRepo.Ev>> events = Collections.emptyMap();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -149,6 +150,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         daySv.setBackgroundColor(0xFFF5F5F5);
         daySv.addView(panel);
         root.addView(daySv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
+        // 広告（画面の一番下。「広告を消す」を買った人には出さない）
+        adBox = new android.widget.FrameLayout(this);
+        adBox.setBackgroundColor(0xFFF5F5F5);
+        adBox.setVisibility(View.GONE);
+        root.addView(adBox, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(root);
         Ui.edge(this, Ui.PRIMARY_DARK);
 
@@ -165,11 +171,18 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             selected = in.getIntExtra(EXTRA_DAY, EventRepo.today());
             int[] d = Koyomi.ymd(selected);
             year = d[0]; month = d[1];
+            shownDay = Integer.MIN_VALUE;   // 外から日を指定して開いたときは、欄の一番上から見せる
             refresh();
         }
     }
 
-    @Override protected void onResume() { super.onResume(); refresh(); }
+    @Override protected void onResume() {
+        super.onResume();
+        refresh();
+        Ads.show(this, adBox);
+        // 買ってあるかを Google Play に確かめ直す（入れ直した・別のスマホで買った場合も広告が消える）
+        Pay.refresh(this, () -> runOnUiThread(() -> { if (Store.adFree(this)) Ads.hide(adBox); else Ads.show(this, adBox); }));
+    }
     @Override protected void onDestroy() { bg.shutdownNow(); super.onDestroy(); }
 
     private void askPermissions() {
