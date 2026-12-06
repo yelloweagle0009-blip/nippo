@@ -105,7 +105,7 @@ public final class Shichu {
         throw new IllegalArgumentException();
     }
 
-    /** その日の運勢：{通変星, 評価(2=◎ 1=○ 0=△), 天干の五行, 地支の五行} */
+    /** その日の運勢：{通変星, 評価(2=大吉 1=吉 0=平), 天干の五行, 地支の五行} */
     public static int[] daily(Chart c, int dayNo) {
         int k = Koyomi.kanshi(dayNo);
         int ts = tsuhen(c.me(), k % 10);
@@ -114,9 +114,9 @@ public final class Shichu {
         return new int[]{ts, score, es, eb};
     }
 
-    public static final String[] MARK = {"△", "○", "◎"};
+    public static final String[] MARK = {"平", "吉", "大吉"};
 
-    /** 選んだ日のひとこと（例：◎ 印綬（学び・支え・守り）） */
+    /** 選んだ日のひとこと（例：大吉 印綬（学び・支え・守り）） */
     public static String dailyText(Chart c, int dayNo) {
         int[] r = daily(c, dayNo);
         return MARK[r[1]] + " " + TSUHEN[r[0]] + "（" + TSUHEN_MEAN[r[0]] + "）";

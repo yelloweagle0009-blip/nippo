@@ -122,7 +122,7 @@ public class FortuneActivity extends Activity {
 
         // これから2週間
         head("日ごとの運勢（" + Ui.shortMd(from) + "から2週間）");
-        f.addView(Ui.text(this, "◎ その日の干支の天干・地支がどちらも吉の五行　○ 片方が吉　△ どちらも吉ではない", 12, Ui.SUB));
+        f.addView(Ui.text(this, "大吉：その日の干支の天干・地支がどちらもあなたに吉の五行　吉：片方が吉　平：どちらも吉ではない", 12, Ui.SUB));
         for (int d = from; d < from + 14; d++) {
             int[] r = Shichu.daily(c, d);
             LinearLayout row = new LinearLayout(this);
@@ -130,7 +130,7 @@ public class FortuneActivity extends Activity {
             row.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 5));
             row.addView(Ui.text(this, Ui.shortMd(d), 15, Ui.dayColor(d)), new LinearLayout.LayoutParams(Ui.dp(this, 84), LinearLayout.LayoutParams.WRAP_CONTENT));
             row.addView(Ui.text(this, Koyomi.kanshiName(d), 14, Ui.SUB), new LinearLayout.LayoutParams(Ui.dp(this, 42), LinearLayout.LayoutParams.WRAP_CONTENT));
-            row.addView(Ui.bold(this, Shichu.MARK[r[1]], 18, MARK_COLOR[r[1]]), new LinearLayout.LayoutParams(Ui.dp(this, 26), LinearLayout.LayoutParams.WRAP_CONTENT));
+            row.addView(Ui.bold(this, Shichu.MARK[r[1]], 15, MARK_COLOR[r[1]]), new LinearLayout.LayoutParams(Ui.dp(this, 36), LinearLayout.LayoutParams.WRAP_CONTENT));
             TextView t = Ui.text(this, Shichu.TSUHEN[r[0]] + "　" + Shichu.TSUHEN_MEAN[r[0]], 14, MonthView.INK);
             row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             if (d == EventRepo.today()) row.setBackgroundColor(0x22FF7043);

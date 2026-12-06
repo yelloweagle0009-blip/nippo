@@ -66,8 +66,9 @@ public class TodayWidget extends AppWidgetProvider {
         } else v.setViewVisibility(R.id.holiday, View.GONE);
         StringBuilder kb = new StringBuilder();
         Shichu.Chart ch = Store.chart(c);
-        if (ch != null) { int[] r = Shichu.daily(ch, d); kb.append(Shichu.MARK[r[1]]).append(Shichu.TSUHEN[r[0]]).append(" "); }
-        if (Store.showKichi(c)) { boolean first = true; for (String k : Koyomi.kichijitsu(d)) { kb.append(first ? "★ " : "・").append(k); first = false; } }
+        kb.append("ズバリ ").append(Zubari.of(d).headline.replaceAll("（.*）", ""));
+        if (ch != null) { int[] r = Shichu.daily(ch, d); kb.append("・運勢").append(Shichu.MARK[r[1]]); }
+        if (Store.showKichi(c)) { boolean first = true; for (String k : Koyomi.kichijitsu(d)) { kb.append(first ? "\n★ " : "・").append(k); first = false; } }
         if (Store.showKyo(c)) for (String k : Koyomi.kyojitsu(d)) kb.append(kb.length() > 0 ? "・" : "").append(k);
         if (kb.length() > 0) { v.setViewVisibility(R.id.kichi, View.VISIBLE); v.setTextViewText(R.id.kichi, kb.toString()); }
         else v.setViewVisibility(R.id.kichi, View.GONE);
