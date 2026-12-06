@@ -305,6 +305,8 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input swipe $((SW/2)) $((SH*9/10)) $((SW/2)) $((SH/5)) 400; sleep 3
 shot 27-app-list
 has_scroll "ズバリ暦" || ng "アプリの一覧に「ズバリ暦」が無い"
+# 一覧の下の方（ズバリ暦の名前まで）を目で確かめるため、実際に動かして画面を残す
+adb shell input swipe $((SW/2)) $((SH*4/5)) $((SW/2)) $((SH/5)) 1500; sleep 2
 shot 27-app-list-2
 adb shell input keyevent KEYCODE_HOME; sleep 1
 
