@@ -171,6 +171,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             selected = in.getIntExtra(EXTRA_DAY, EventRepo.today());
             int[] d = Koyomi.ymd(selected);
             year = d[0]; month = d[1];
+            shownDay = Integer.MIN_VALUE;   // 外から日を指定して開いたときは、欄の一番上から見せる
             refresh();
         }
     }

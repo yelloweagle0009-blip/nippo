@@ -21,7 +21,7 @@ import com.google.android.ump.UserMessagingPlatform;
  *  ・同意が要る地域の人には、同意の確認（UMP）を先に出す https://developers.google.com/admob/android/privacy
  *  ・MobileAds.initialize() はアプリを開いたとき1回だけ（別のスレッドで）
  *    https://developers.google.com/admob/android/quick-start
- *  ・バナーは AdSize.getLargeAnchoredAdaptiveBannerAdSize で、loadAd は画面のスレッドで
+ *  ・バナーは画面の幅に合わせた「アンカー アダプティブ」（ふつうの高さ）。大きい版は小さいスマホで日の欄が狭くなるので使わない。loadAd は画面のスレッドで
  *    https://developers.google.com/admob/android/banner
  */
 final class Ads {
@@ -61,7 +61,7 @@ final class Ads {
         AdView v = new AdView(a);
         v.setAdUnitId(jp.nippo.unkou.BuildConfig.AD_UNIT);
         int widthDp = Math.round(a.getResources().getDisplayMetrics().widthPixels / a.getResources().getDisplayMetrics().density);
-        v.setAdSize(AdSize.getLargeAnchoredAdaptiveBannerAdSize(a, widthDp));
+        v.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(a, widthDp));
         box.addView(v);
         v.loadAd(new AdRequest.Builder().build());
     }
