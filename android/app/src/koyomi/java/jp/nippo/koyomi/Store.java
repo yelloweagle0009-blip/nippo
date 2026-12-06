@@ -96,6 +96,9 @@ public final class Store {
     public static void setBirth(Context c, int y, int m, int d, int h, int mi) {
         sp(c).edit().putInt("birth_y", y).putInt("birth_m", m).putInt("birth_d", d).putInt("birth_h", h).putInt("birth_mi", mi).apply();
     }
+    /** 「広告を消す」を買ってあるか（Google Play に確かめた結果を覚えておく） */
+    public static boolean adFree(Context c) { return sp(c).getBoolean("ad_free", false); }
+    public static void setAdFree(Context c, boolean v) { sp(c).edit().putBoolean("ad_free", v).apply(); }
     /** 生まれを消す（スマホの中に残さない） */
     public static void clearBirth(Context c) { sp(c).edit().remove("birth_y").remove("birth_m").remove("birth_d").remove("birth_h").remove("birth_mi").apply(); }
     /** 命式（未設定なら null） */

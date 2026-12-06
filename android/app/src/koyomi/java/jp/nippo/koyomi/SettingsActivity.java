@@ -109,6 +109,20 @@ public class SettingsActivity extends Activity {
         upd.setOnClickListener(v -> updateHolidays());
         f.addView(upd, Ui.lp(this, 8));
 
+        f.addView(head("広告"));
+        TextView adInfo = Ui.text(this, "", 14, Ui.SUB);
+        f.addView(adInfo);
+        TextView noAds = Ui.button(this, "広告を消す（買い切り）", Ui.PRIMARY, Color.WHITE);
+        Runnable showAd = () -> {
+            boolean free = Store.adFree(this);
+            adInfo.setText(free ? "広告を消す：買ってあります。広告は出ません。ありがとうございます。"
+                    : "カレンダーの画面の下に広告が出ます。「広告を消す」を一度買うと、ずっと出なくなります（同じ Google アカウントなら、入れ直しても戻ります）。");
+            noAds.setVisibility(free ? android.view.View.GONE : android.view.View.VISIBLE);
+        };
+        showAd.run();
+        noAds.setOnClickListener(v -> Pay.buy(this, () -> runOnUiThread(showAd)));
+        f.addView(noAds, Ui.lp(this, 6));
+
         f.addView(head("このアプリについて"));
         f.addView(Ui.text(this, "・予定は、スマホのカレンダー（Google カレンダーと同期しているもの）をそのまま読み書きします。ここで足した予定は Google カレンダーにも出ます。\n"
                 + "・六曜と旧暦は、国立天文台と同じ方法（太陽と月の位置）で計算しています。\n"
