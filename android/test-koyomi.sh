@@ -315,7 +315,7 @@ adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jd
 sleep 2
 tap "^ズバリ×あなた" || ng "カレンダーの「ズバリ×あなた」が押せない"
 sleep 2
-tap "^自分の占い$" || ng "ズバリの説明の「自分の占い」が押せない"
+tap "^自分の占い\\|" || ng "ズバリの説明の「自分の占い」が押せない"
 sleep 2
 tap "^生まれを消す" || ng "「生まれを消す」が押せない"
 sleep 1
