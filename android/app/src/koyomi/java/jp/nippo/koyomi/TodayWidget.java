@@ -51,7 +51,7 @@ public class TodayWidget extends AppWidgetProvider {
         double age = Koyomi.moonAge(d);
         int[] ph = Koyomi.phaseOn(d);
         v.setTextViewText(R.id.lunar, Ui.lunarText(d).replace("旧暦", "旧") + "\n" + (ph != null ? Koyomi.PHASE_NAME[ph[0]] : String.format(java.util.Locale.JAPAN, "月齢%.1f", age)));
-        v.setImageViewBitmap(R.id.moon, MoonDraw.bitmap(Math.round(22 * c.getResources().getDisplayMetrics().density), age));
+        v.setImageViewBitmap(R.id.moon, MoonDraw.bitmap(Math.round(18 * c.getResources().getDisplayMetrics().density), age));
         String hol = Koyomi.holiday(d);
         String sk = Store.showSekki(c) ? Koyomi.sekki(d) : null;
         boolean off = Store.offDays(c).contains(d);

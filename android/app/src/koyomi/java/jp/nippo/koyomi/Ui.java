@@ -22,6 +22,23 @@ final class Ui {
     static final int PRIMARY = 0xFF00796B, PRIMARY_DARK = 0xFF004D40, BG = 0xFFFAFAFA, CARD = 0xFFFFFFFF, SUB = 0xFF616161;
     static final String[] WD = {"日", "月", "火", "水", "木", "金", "土"};
 
+    /**
+     * Android 15 以降を対象にすると、画面がステータスバー・ナビゲーションバーの下まで広がる（Android 16 では必ず）。
+     * 中身がバーの下に隠れないよう、バーの分だけ余白を取り、余白の部分はバーの色にする。キーボードが出たときも隠れないようにする。
+     */
+    static void edge(android.app.Activity a, int barColor) {
+        if (android.os.Build.VERSION.SDK_INT < 35) return;
+        a.getWindow().getDecorView().setBackgroundColor(barColor);
+        View content = a.findViewById(android.R.id.content);
+        content.setOnApplyWindowInsetsListener((v, in) -> {
+            android.graphics.Insets b = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            android.graphics.Insets ime = in.getInsets(android.view.WindowInsets.Type.ime());
+            v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, ime.bottom));
+            return android.view.WindowInsets.CONSUMED;
+        });
+        content.requestApplyInsets();
+    }
+
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
 
     static TextView text(Context c, String s, float sp, int color) {

@@ -150,6 +150,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         daySv.addView(panel);
         root.addView(daySv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
 
         selected = getIntent().getIntExtra(EXTRA_DAY, EventRepo.today());
         int[] d = Koyomi.ymd(selected);

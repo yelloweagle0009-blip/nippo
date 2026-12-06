@@ -76,6 +76,7 @@ public class GuideActivity extends Activity {
         src.setPadding(0, Ui.dp(this, 24), 0, 0);
         f.addView(src);
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
     }
 
     private void section(LinearLayout f, String title, String lead, String[][] rows, int color) {

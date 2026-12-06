@@ -80,7 +80,7 @@ jobs:
         env:
           NIPPO_VCODE: ${{ github.run_number }}
           NIPPO_VNAME: 1.${{ github.run_number }}
-        run: gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease --no-daemon --stacktrace
+        run: gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease bundleKoyomiRelease --no-daemon --stacktrace
       - run: |
           cp android/app/build/outputs/apk/nippo/release/app-nippo-release.apk unkou-nippo.apk
           cp android/app/build/outputs/apk/taiki/release/app-taiki-release.apk taiki-alarm.apk
@@ -88,7 +88,8 @@ jobs:
           cp android/app/build/outputs/apk/kyohi/release/app-kyohi-release.apk kokusai-block.apk
           cp android/app/build/outputs/apk/koyomi/release/app-koyomi-release.apk koyomi.apk
           cp android/app/build/outputs/bundle/taikiRelease/app-taiki-release.aab taiki-play.aab   # Google Play に入れる形（AAB）
-          ls -la unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab && sha256sum unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab
+          cp android/app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab koyomi-play.aab   # ズバリ暦を Google Play に入れる形（AAB）
+          ls -la unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab koyomi-play.aab && sha256sum unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab koyomi-play.aab
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: "*.a[pa][kb]" }
   test:
@@ -217,6 +218,10 @@ jobs:
   test-koyomi:
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]   # Android 14 と Android 16（Google Play に出すので、Android 16 を対象にしている）
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -228,7 +233,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           ram-size: 4096M
@@ -237,9 +242,11 @@ jobs:
           script: bash android/test-koyomi.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: test-out-koyomi, path: out }
+        with:
+          name: test-out-koyomi-${{ matrix.api }}
+          path: out
       - name: 試験の画面を確かめ用の枝（koyomi-shots）に置く（main 以外のときだけ。画面を目で確かめるため）
-        if: always() && github.ref != 'refs/heads/main'
+        if: always() && github.ref != 'refs/heads/main' && matrix.api == 36
         run: |
           cd out
           git init -q && git checkout -q -b koyomi-shots
@@ -258,7 +265,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete koyomi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create koyomi koyomi.apk --repo "${{ github.repository }}" --latest=false --title "ズバリ暦（占いカレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "その日がどんな日かをズバリ教えてくれる占いカレンダー（六曜・吉日・凶日・干支・自分の四柱推命）と、祝日や自分の休みの日は鳴らない目覚ましアラームのアプリです。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。"
+          gh release create koyomi koyomi.apk koyomi-play.aab --repo "${{ github.repository }}" --latest=false --title "ズバリ暦（占いカレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "その日がどんな日かをズバリ教えてくれる占いカレンダー（六曜・吉日・凶日・干支・自分の四柱推命）と、祝日や自分の休みの日は鳴らない目覚ましアラームのアプリです。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。（koyomi-play.aab は Google Play に入れる用のファイルです）"
   release:
     needs: [build, test, test36, test-cam]
     if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない

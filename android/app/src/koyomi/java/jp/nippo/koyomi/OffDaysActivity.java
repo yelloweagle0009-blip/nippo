@@ -128,6 +128,7 @@ public class OffDaysActivity extends Activity implements MonthView.Listener {
         f.addView(list);
 
         setContentView(root);
+        Ui.edge(this, Ui.PRIMARY_DARK);
         paintKinds();
         refresh();
     }

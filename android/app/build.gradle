@@ -42,6 +42,7 @@ android {
         koyomi {
             dimension 'app'
             applicationId 'jp.nippo.koyomi'
+            targetSdk 36   // Google Play に出すので、Google Play の決まり（2026年8月31日以降、新しいアプリと更新は Android 16 = API 36 を対象）に合わせる
             resValue 'string', 'app_name', 'ズバリ暦'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
