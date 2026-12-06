@@ -178,7 +178,7 @@ public class FortuneActivity extends Activity {
         box.setPadding(p, Ui.dp(ctx, 8), p, 0);
         int[] b = Store.birth(ctx);
         LinearLayout r1 = new LinearLayout(ctx);
-        EditText y = num(ctx, "年（例 1982）", b != null ? b[0] : -1, 4);
+        EditText y = num(ctx, "年（例 1990）", b != null ? b[0] : -1, 4);
         EditText m = num(ctx, "月", b != null ? b[1] : -1, 2);
         EditText d = num(ctx, "日", b != null ? b[2] : -1, 2);
         r1.addView(y, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2));
