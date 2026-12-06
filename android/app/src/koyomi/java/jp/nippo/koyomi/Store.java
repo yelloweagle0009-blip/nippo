@@ -96,7 +96,8 @@ public final class Store {
     public static void setBirth(Context c, int y, int m, int d, int h, int mi) {
         sp(c).edit().putInt("birth_y", y).putInt("birth_m", m).putInt("birth_d", d).putInt("birth_h", h).putInt("birth_mi", mi).apply();
     }
-    public static void clearBirth(Context c) { sp(c).edit().remove("birth_y").apply(); }
+    /** 生まれを消す（スマホの中に残さない） */
+    public static void clearBirth(Context c) { sp(c).edit().remove("birth_y").remove("birth_m").remove("birth_d").remove("birth_h").remove("birth_mi").apply(); }
     /** 命式（未設定なら null） */
     public static Shichu.Chart chart(Context c) {
         int[] b = birth(c);

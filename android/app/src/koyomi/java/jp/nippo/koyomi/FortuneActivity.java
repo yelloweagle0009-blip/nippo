@@ -161,6 +161,18 @@ public class FortuneActivity extends Activity {
         TextView change = Ui.button(this, "生年月日・時刻を変える", Color.WHITE, Ui.PRIMARY);
         change.setOnClickListener(v -> askBirth(this, this::show));
         f.addView(change, Ui.lp(this, 16));
+        // 生まれを消す（プライバシー：スマホの中からも消せるように）
+        TextView del = Ui.button(this, "生まれを消す", Color.WHITE, 0xFFC62828);
+        del.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("生まれを消しますか？")
+                .setMessage("入れた生年月日と生まれた時刻を、このスマホから消します。占いは、もう一度入れるまで出なくなります。")
+                .setPositiveButton("消す", (d, w) -> {
+                    Store.clearBirth(this);
+                    MonthWidget.updateAll(this);
+                    TodayWidget.updateAll(this);
+                    show();
+                })
+                .setNegativeButton("やめる", null).show());
+        f.addView(del, Ui.lp(this, 8));
     }
 
     private void head(String s) {
