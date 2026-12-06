@@ -317,6 +317,8 @@ tap "^ズバリ×あなた" || ng "カレンダーの「ズバリ×あなた」�
 sleep 2
 tap "^自分の占い\\|" || ng "ズバリの説明の「自分の占い」が押せない"
 sleep 2
+# 占いの画面は長いので、一番下の「生まれを消す」が出るまで動かす（最大20回）
+for k in $(seq 1 20); do has 'text="生まれを消す"' && break; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/5)) 400; sleep 1; done
 tap "^生まれを消す" || ng "「生まれを消す」が押せない"
 sleep 1
 shot 28-birth-delete
