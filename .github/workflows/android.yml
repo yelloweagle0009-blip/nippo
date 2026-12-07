@@ -83,7 +83,23 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease bundleKoyomiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          # ズバリ暦の Google Play 用（AAB）だけ、本物の AdMob の ID で作る。試験と koyomi.apk は Google の試し用 ID のまま
+          # （開発中・試験中は試し用の広告を使う決まり https://developers.google.com/admob/android/test-ads ）
+          ZUBARI_ADMOB_APP=ca-app-pub-6543271544297163~5707756586 ZUBARI_ADMOB_BANNER=ca-app-pub-6543271544297163/7740178502 \
+            gradle bundleKoyomiRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
+          # 確かめ：AAB には本物の ID、APK には試し用の ID が入っているか
+          python3 - <<'PY'
+          import zipfile, sys
+          def blob(path):
+              z = zipfile.ZipFile(path); return b''.join(z.read(n) for n in z.namelist() if n.endswith(('.dex', '.pb', '.arsc')) or n.endswith('resources.pb'))
+          aab = blob('app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab')
+          apk = blob('app/build/outputs/apk/koyomi/release/app-koyomi-release.apk')
+          ok = (b'ca-app-pub-6543271544297163/7740178502' in aab and b'ca-app-pub-6543271544297163~5707756586' in aab
+                and b'ca-app-pub-3940256099942544/9214589741' in apk and b'ca-app-pub-6543271544297163' not in apk)
+          print('AdMob ID の確かめ：', 'OK' if ok else 'だめ')
+          sys.exit(0 if ok else 1)
+          PY
       # 失敗したときだけ、長い記録の中から「何がだめだったか」の行だけを出す（記録が長すぎて画面で切れるため）
       - name: ビルドが失敗した理由
         if: failure()

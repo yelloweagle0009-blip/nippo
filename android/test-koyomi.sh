@@ -334,16 +334,17 @@ has "生年月日と生まれた時刻を入れる" || ng "生まれを消して
 shot 28-birth-deleted
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
-# 広告：カレンダーの画面の下に広告（試し用）が出るか。設定に「広告を消す（買い切り）」があり、押しても落ちないか
+# 広告：カレンダーの画面の下に広告（試し用）が出るか。設定には広告の説明が出て、商品が無いときは「広告を消す」のボタンが出ないか
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
 sleep 8
 shot 29-calendar-ad
 tap "\|設定$" || ng "「⚙」が押せない"
 sleep 2
-has_scroll "広告を消す（買い切り）" || ng "設定に「広告を消す（買い切り）」が無い"
-tap "^広告を消す（買い切り）" || ng "「広告を消す（買い切り）」が押せない"
+# 「広告を消す」の商品は Play にまだ出していない（試験のスマホは Play からも入れていない）ので、買うボタンは出ず、広告の説明だけが出る
+has_scroll "カレンダーの画面の下に広告が出ます" || ng "設定に広告の説明が無い"
 sleep 4
 shot 29-remove-ads
+has "広告を消す（買い切り）" && ng "商品が無いのに「広告を消す（買い切り）」のボタンが出ている"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
