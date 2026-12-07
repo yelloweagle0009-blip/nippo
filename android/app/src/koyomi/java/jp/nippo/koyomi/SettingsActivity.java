@@ -113,13 +113,17 @@ public class SettingsActivity extends Activity {
         TextView adInfo = Ui.text(this, "", 14, Ui.SUB);
         f.addView(adInfo);
         TextView noAds = Ui.button(this, "広告を消す（買い切り）", Ui.PRIMARY, Color.WHITE);
+        // 「広告を消す」は、Play に商品が出ているときだけ見せる（商品を作るまでは、広告の説明だけ）
+        final boolean[] sold = {false};
         Runnable showAd = () -> {
             boolean free = Store.adFree(this);
             adInfo.setText(free ? "広告を消す：買ってあります。広告は出ません。ありがとうございます。"
-                    : "カレンダーの画面の下に広告が出ます。「広告を消す」を一度買うと、ずっと出なくなります（同じ Google アカウントなら、入れ直しても戻ります）。");
-            noAds.setVisibility(free ? android.view.View.GONE : android.view.View.VISIBLE);
+                    : sold[0] ? "カレンダーの画面の下に広告が出ます。「広告を消す」を一度買うと、ずっと出なくなります（同じ Google アカウントなら、入れ直しても戻ります）。"
+                    : "カレンダーの画面の下に広告が出ます。");
+            noAds.setVisibility(!free && sold[0] ? android.view.View.VISIBLE : android.view.View.GONE);
         };
         showAd.run();
+        Pay.available(this, found -> runOnUiThread(() -> { sold[0] = found; showAd.run(); }));
         noAds.setOnClickListener(v -> Pay.buy(this, () -> runOnUiThread(showAd)));
         f.addView(noAds, Ui.lp(this, 6));
 

@@ -69,6 +69,31 @@ final class Pay {
         });
     }
 
+    interface Found { void on(boolean found); }
+
+    /**
+     * 「広告を消す」の商品が Play に出ているかを確かめる（出ていなければ、買うボタンを出さない）。
+     * 商品を作っていない間・Play ストア以外から入れたときは false。
+     */
+    static void available(Context c, Found cb) {
+        BillingClient bc = client(c, null);
+        bc.startConnection(new BillingClientStateListener() {
+            @Override public void onBillingSetupFinished(BillingResult r) {
+                if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) { bc.endConnection(); cb.on(false); return; }
+                QueryProductDetailsParams q = QueryProductDetailsParams.newBuilder()
+                        .setProductList(Collections.singletonList(QueryProductDetailsParams.Product.newBuilder()
+                                .setProductId(REMOVE_ADS).setProductType(BillingClient.ProductType.INAPP).build()))
+                        .build();
+                bc.queryProductDetailsAsync(q, (r2, result) -> {
+                    boolean ok = r2.getResponseCode() == BillingClient.BillingResponseCode.OK && !result.getProductDetailsList().isEmpty();
+                    bc.endConnection();
+                    cb.on(ok);
+                });
+            }
+            @Override public void onBillingServiceDisconnected() { }
+        });
+    }
+
     /** 設定の「広告を消す」：値段を出して、買う画面を開く */
     static void buy(Activity a, Done changed) {
         BillingClient bc = client(a, changed);
