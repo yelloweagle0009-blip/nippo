@@ -50,6 +50,14 @@ android {
             resValue 'string', 'admob_app_id', (System.getenv('ZUBARI_ADMOB_APP') ?: 'ca-app-pub-3940256099942544~3347511713')
             buildConfigField 'String', 'AD_UNIT', '"' + (System.getenv('ZUBARI_ADMOB_BANNER') ?: 'ca-app-pub-3940256099942544/9214589741') + '"'
         }
+        // 自分専用お天気アプリ：関係地6か所と御坂峠ルートの天気・雪・道路規制を1画面で見る（気象庁・山梨県の公開データを読む。自分のスマホに入れるだけ）
+        tenki {
+            dimension 'app'
+            applicationId 'jp.nippo.tenki'
+            resValue 'string', 'app_name', '出発前の天気'
+            buildConfigField 'String', 'HOME', '""'
+            buildConfigField 'String', 'UA', '""'
+        }
         // 待機アラームだけのアプリ（文字を読む部品は入れないので小さい）
         taiki {
             dimension 'app'
