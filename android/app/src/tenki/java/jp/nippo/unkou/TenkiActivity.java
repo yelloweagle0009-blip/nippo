@@ -36,8 +36,8 @@ import java.util.concurrent.Executors;
 public class TenkiActivity extends Activity {
     static final String TAG = "tenki";
     // 読み直す間隔（分）
-    static final String[] SRC = {"fc", "wn", "am", "rd"};
-    static final int[] EVERY_MIN = {30, 10, 10, 10};
+    static final String[] SRC = {"fc", "wn", "am", "rd", "jt"};
+    static final int[] EVERY_MIN = {30, 10, 10, 10, 10};
 
     SharedPreferences p;
     TextView body;
@@ -121,6 +121,13 @@ public class TenkiActivity extends Activity {
             case "fc": { String s = get(Tenki.FORECAST); Tenki.forecast(s); return s; }
             case "wn": { String s = get(Tenki.WARNING); Tenki.warning(s); return s; }
             case "rd": { String s = get(Tenki.ROAD); Tenki.road(s); return s; }
+            case "jt": {
+                String t = new JSONObject(get(Tenki.JARTIC_TARGET)).getString("target");
+                String offer = get(String.format(Tenki.JARTIC_OFFER, t)), body = get(String.format(Tenki.JARTIC_R19, t));
+                Tenki.jartic(offer, body);
+                JSONObject o = new JSONObject(); o.put("target", t); o.put("offer", offer); o.put("r19", body);
+                return o.toString();
+            }
             case "am": {
                 String t = get(Tenki.AMEDAS_TIME).trim();
                 long latest = Tenki.iso(t);
@@ -147,12 +154,13 @@ public class TenkiActivity extends Activity {
     void render() {
         StringBuilder sb = new StringBuilder();
         sb.append("出発前の天気（文字だけの試しの画面）\n今 ").append(Tenki.fmt("M月d日 H時mm分", System.currentTimeMillis())).append("\n");
-        Tenki.Forecast fc = null; Tenki.Warn wn = null; Tenki.Road rd = null;
+        Tenki.Forecast fc = null; Tenki.Warn wn = null; Tenki.Road rd = null; Tenki.Jartic jt = null;
         java.util.Map<String, Tenki.Obs> obs = new java.util.HashMap<>();
         String err = "";
         try { String s = load("fc"); if (s != null) fc = Tenki.forecast(s); } catch (Exception e) { err += "天気予報の読み取りに失敗：" + e + "\n"; }
         try { String s = load("wn"); if (s != null) wn = Tenki.warning(s); } catch (Exception e) { err += "警報・注意報の読み取りに失敗：" + e + "\n"; }
         try { String s = load("rd"); if (s != null) rd = Tenki.road(s); } catch (Exception e) { err += "道路規制の読み取りに失敗：" + e + "\n"; }
+        try { String s = load("jt"); if (s != null) { JSONObject o = new JSONObject(s); jt = Tenki.jartic(o.getString("offer"), o.getString("r19")); } } catch (Exception e) { err += "道路交通情報（JARTIC）の読み取りに失敗：" + e + "\n"; }
         try { String s = load("am"); if (s != null) { JSONObject o = new JSONObject(s); for (String id : Tenki.AMEDAS_IDS) if (o.has(id)) obs.put(id, Tenki.amedas(id, o.getString(id))); } }
         catch (Exception e) { err += "アメダスの読み取りに失敗：" + e + "\n"; }
         if (!err.isEmpty()) sb.append(err);
@@ -168,6 +176,14 @@ public class TenkiActivity extends Activity {
             if (rd.items.isEmpty()) sb.append("　国道137号と、ルート周辺の雪・凍結の規制：なし（県の規制 全").append(rd.total).append("件のうち）\n");
             else for (String s : rd.items) sb.append("　・").append(s).append("\n");
         }
+        sb.append("道路交通情報（JARTIC・山梨県の一般道）");
+        if (jt == null) sb.append("：まだ読めていません\n");
+        else {
+            sb.append("　").append(when(jt.time)).append(" 現在").append(stale("jt", jt.time)).append("\n");
+            if (jt.items.isEmpty()) sb.append("　国道137号と、ルートの周りの規制：なし（山梨県の規制 全").append(jt.total).append("件のうち）\n");
+            else for (String s : jt.items) sb.append("　・").append(s).append("\n");
+            if (!jt.winter.isEmpty()) sb.append("　（ルートの周りの冬期閉鎖 ").append(jt.winter.size()).append("件は省略）\n");
+        }
         warnLines(sb, wn, "1943000", "富士河口湖町");
 
         // 関係地6か所
@@ -177,7 +193,7 @@ public class TenkiActivity extends Activity {
             forecastLines(sb, fc, pl[3], null);
             obsLines(sb, obs.get(pl[4]), obs.get(pl[5]));
         }
-        sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報\n");
+        sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）\n");
         String text = sb.toString();
         body.setText(text);
         for (String line : text.split("\n")) Log.i(TAG, "画面|" + line);

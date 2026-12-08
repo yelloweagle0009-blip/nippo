@@ -22,6 +22,11 @@ public class Tenki {
     static final String AMEDAS_TIME = "https://www.jma.go.jp/bosai/amedas/data/latest_time.txt";
     static final String AMEDAS_POINT = "https://www.jma.go.jp/bosai/amedas/data/point/%s/%s_%s.json";
     static final String ROAD = "https://www.pref.yamanashi.jp/dourokisei/kisei_data.json";
+    // 日本道路交通情報センター（JARTIC）の「道路交通情報Now!!」が読んでいるデータ（2026-12-08 に山梨県の地図の画面で確かめた）
+    //  target.json に最新の版（例 202612082032）→ その版の offer.json（何時現在か）と d/301/R19.json（山梨県の一般道の規制）
+    static final String JARTIC_TARGET = "https://www.jartic.or.jp/d/traffic_info/r1/target.json";
+    static final String JARTIC_OFFER = "https://www.jartic.or.jp/d/traffic_info/r1/%s/d/offer.json";
+    static final String JARTIC_R19 = "https://www.jartic.or.jp/d/traffic_info/r1/%s/d/301/R19.json";
 
     // 関係地6か所（名前・市町村・気象庁の市町村コード・予報の地域コード・気温を見るアメダス・雪を見るアメダス）
     //  位置は市町村の単位だけを持つ（番地や緯度経度はアプリに入れない）
@@ -208,4 +213,34 @@ public class Tenki {
         return r;
     }
     static double parse(String s) { try { return Double.parseDouble(s); } catch (Exception e) { return Double.NaN; } }
+
+    // ===== 道路交通情報（JARTIC、山梨県の一般道） =====
+    //  拾うもの：国道137号の全件と、位置がルートの周り（北緯35.45〜35.75・東経138.40〜138.85）にあるもの。冬期閉鎖は別に数だけ出す
+    static class Jartic { long time; List<String> items = new ArrayList<>(); List<String> winter = new ArrayList<>(); int total; }
+    static Jartic jartic(String offer, String body) throws Exception {
+        Jartic r = new Jartic();
+        JSONArray d = new JSONObject(offer).getJSONArray("D");
+        java.util.Calendar c = java.util.Calendar.getInstance(JST); c.clear();
+        c.set(d.getInt(0), d.getInt(1) - 1, d.getInt(2), d.getInt(3), d.getInt(4));
+        r.time = c.getTimeInMillis();
+        JSONArray fs = new JSONObject(body).getJSONArray("features");
+        for (int i = 0; i < fs.length(); i++) {
+            JSONObject p = fs.getJSONObject(i).getJSONObject("properties");
+            String rd = p.optString("rd"), road = p.optString("r");
+            if (rd.isEmpty()) continue;   // 規制の中身が無いもの（地図の目印だけ）は数えない
+            r.total++;
+            boolean r137 = road.contains("１３７号") || road.contains("137号");
+            boolean near = false;
+            JSONArray pts = p.optJSONArray("p");
+            if (pts != null) for (int k = 0; k < pts.length(); k++) {
+                JSONArray pt = pts.optJSONArray(k); if (pt == null) continue;
+                double lng = pt.optDouble(0), lat = pt.optDouble(1);
+                if (lat >= 35.45 && lat <= 35.75 && lng >= 138.40 && lng <= 138.85) near = true;
+            }
+            if (!(r137 || near)) continue;
+            String s = road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i");
+            if ("冬期閉鎖".equals(rd) && !r137) r.winter.add(s); else r.items.add(s);
+        }
+        return r;
+    }
 }
