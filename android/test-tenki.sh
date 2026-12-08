@@ -12,6 +12,10 @@ grab(){  # 試験の側で、アプリと同じデータを読む（$1 = 置き�
   curl -sS -A "$UA" -o $d/wn.json https://www.jma.go.jp/bosai/warning/data/r8/190000.json
   curl -sS -A "$UA" -o $d/rd.json https://www.pref.yamanashi.jp/dourokisei/kisei_data.json
   curl -sS -A "$UA" -o $d/latest_time.txt https://www.jma.go.jp/bosai/amedas/data/latest_time.txt
+  curl -sS -A "$UA" -o $d/jt_target.json https://www.jartic.or.jp/d/traffic_info/r1/target.json
+  T=$(python3 -c "import json;print(json.load(open('$d/jt_target.json'))['target'])")
+  curl -sS -A "$UA" -o $d/jt_offer.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/offer.json
+  curl -sS -A "$UA" -o $d/jt_r19.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/301/R19.json
   python3 - "$d" <<'PY'
 import sys, datetime, subprocess
 d = sys.argv[1]
@@ -22,18 +26,18 @@ for i in ['49086', '49142', '49251']:
 PY
   ls -la $d
 }
-adb logcat -c
+adb logcat -G 4M; adb logcat -c   # 画面の文字を全部ログに出すので、ログの置き場を広げる
 grab before
 adb shell am start -W -n $P/jp.nippo.unkou.TenkiActivity
-# アプリが4つとも読み終えて画面を書き直すまで待つ（最大90秒）
+# アプリが5つとも読み終えて画面を書き直すまで待つ（最大90秒）
 for i in $(seq 1 90); do
   sleep 1
-  N=$(adb logcat -d -s tenki:I tenki:W | grep -c -E "読んだ|読めなかった")
-  [ "$N" -ge 4 ] && break
+  N=$(adb logcat -d -s tenki:I | grep -c -E "読んだ|読めなかった")
+  [ "$N" -ge 5 ] && break
 done
 sleep 3
 grab after
-adb logcat -d -s tenki:I tenki:W | tr -d '\r' > out/tenki-log.txt
+adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log.txt
 cat out/tenki-log.txt | grep -v "画面|"
 # 最後に書かれた画面の文字だけを取り出す
 python3 - <<'PY'

@@ -97,6 +97,24 @@ def expect_road(rd):
     else: out.append(f'　国道137号と、ルート周辺の雪・凍結の規制：なし（県の規制 全{len(rd) - 1}件のうち）')
     return out
 
+def expect_jartic(offer, js):
+    D = offer['D']; t = datetime.datetime(D[0], D[1], D[2], D[3], D[4], tzinfo=JST)
+    out = [f'道路交通情報（JARTIC・山梨県の一般道）　{when(t)} 現在']
+    items, winter, total = [], 0, 0
+    for f in js['features']:
+        p = f['properties']; rd = p.get('rd', ''); road = p.get('r', '')
+        if not rd: continue
+        total += 1
+        r137 = '１３７号' in road or '137号' in road
+        near = any(35.45 <= pt[1] <= 35.75 and 138.40 <= pt[0] <= 138.85 for pt in (p.get('p') or []) if pt)
+        if not (r137 or near): continue
+        s = f"{road.replace('　', ' ')}：{rd}（{p.get('c', '')}・{p.get('d', '')}）{p.get('i', '')}"
+        if rd == '冬期閉鎖' and not r137: winter += 1
+        else: items.append('　・' + s)
+    out += items if items else [f'　国道137号と、ルートの周りの規制：なし（山梨県の規制 全{total}件のうち）']
+    if winter: out.append(f'　（ルートの周りの冬期閉鎖 {winter}件は省略）')
+    return out
+
 ok = True
 def check(name, blk_prefix, make):
     global ok
@@ -115,6 +133,7 @@ J = lambda d, f: json.load(open(f'{d}/{f}', encoding='utf-8'))
 check('御坂峠 予報', '御坂峠ルート', lambda d: expect_forecast(J(d, 'fc.json'), '190020', '49251'))
 check('御坂峠 アメダス河口湖', '御坂峠ルート', lambda d: expect_amedas(d, '49251', '49251'))
 check('御坂峠 道路規制', '御坂峠ルート', lambda d: expect_road(J(d, 'rd.json')))
+check('御坂峠 道路交通情報（JARTIC）', '御坂峠ルート', lambda d: expect_jartic(J(d, 'jt_offer.json'), J(d, 'jt_r19.json')))
 check('御坂峠 警報・注意報', '御坂峠ルート', lambda d: expect_warn(J(d, 'wn.json'), '1943000', '富士河口湖町'))
 for n, c, city, area, t_id, s_id in PLACES:
     check(f'{n} 警報・注意報', f'{n}（{c}）', lambda d, city=city, c=c: expect_warn(J(d, 'wn.json'), city, c))
