@@ -83,7 +83,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease bundleTaikiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease assembleTenkiRelease bundleTaikiRelease --no-daemon --stacktrace 2>&1 | tee build.log
           # ズバリ暦の Google Play 用（AAB）だけ、本物の AdMob の ID で作る。試験と koyomi.apk は Google の試し用 ID のまま
           # （開発中・試験中は試し用の広告を使う決まり https://developers.google.com/admob/android/test-ads ）
           ZUBARI_ADMOB_APP=ca-app-pub-6543271544297163~5707756586 ZUBARI_ADMOB_BANNER=ca-app-pub-6543271544297163/7740178502 \
@@ -112,9 +112,10 @@ jobs:
           cp android/app/build/outputs/apk/renraku/release/app-renraku-release.apk renraku-line.apk
           cp android/app/build/outputs/apk/kyohi/release/app-kyohi-release.apk kokusai-block.apk
           cp android/app/build/outputs/apk/koyomi/release/app-koyomi-release.apk koyomi.apk
+          cp android/app/build/outputs/apk/tenki/release/app-tenki-release.apk tenki.apk   # 自分専用お天気アプリ
           cp android/app/build/outputs/bundle/taikiRelease/app-taiki-release.aab taiki-play.aab   # Google Play に入れる形（AAB）
           cp android/app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab koyomi-play.aab   # ズバリ暦を Google Play に入れる形（AAB）
-          ls -la unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab koyomi-play.aab && sha256sum unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk taiki-play.aab koyomi-play.aab
+          ls -la unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk tenki.apk taiki-play.aab koyomi-play.aab && sha256sum unkou-nippo.apk taiki-alarm.apk renraku-line.apk kokusai-block.apk koyomi.apk tenki.apk taiki-play.aab koyomi-play.aab
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: "*.a[pa][kb]" }
   test:
@@ -239,6 +240,44 @@ jobs:
         run: |
           gh release delete kyohi --repo "${{ github.repository }}" --yes --cleanup-tag || true
           gh release create kyohi kokusai-block.apk --repo "${{ github.repository }}" --latest=false --title "国際電話ブロック Android版 1.${{ github.run_number }}" --notes "海外の番号（＋のあとが81以外・010で始まる番号）からの電話を、鳴り始めたらすぐ切るアプリです。あんしんセキュリティなど「迷惑電話アプリ」の設定はそのままで使えます。スマホでこのページを開いて kokusai-block.apk を押すと入れられます。インターネットの許可は持っていません。"
+  # 自分専用お天気アプリ：気象庁・山梨県の本物のデータを読んで出した文字が、試験の側で同じデータから計算した値と一致するかを、エミュレーターで試す
+  test-tenki:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash android/test-tenki.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-out-tenki, path: out }
+  release-tenki:
+    needs: [build, test-tenki]
+    if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - name: リリースに置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete tenki --repo "${{ github.repository }}" --yes --cleanup-tag || true
+          gh release create tenki tenki.apk --repo "${{ github.repository }}" --latest=false --title "出発前の天気 Android版 1.${{ github.run_number }}" --notes "関係地6か所と御坂峠ルートの天気・雪・道路規制を1画面で見る、自分専用のアプリです（気象庁と山梨県の公開データを読みます）。スマホでこのページを開いて tenki.apk を押すと入れられます。"
   # こよみ（カレンダー＋アラーム）：カレンダー・予定・アラーム・鳴る画面・ウィジェットを、エミュレーターで試す
   test-koyomi:
     needs: build
