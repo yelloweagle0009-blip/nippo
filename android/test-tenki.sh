@@ -116,9 +116,9 @@ set +x
 python3 - out/tenki-log-gray.txt <<'PY' || R=1
 import sys
 lines = [l.split('判定|', 1)[1] for l in open(sys.argv[1], encoding='utf-8').read().split('\n') if '判定|' in l]
-last = lines[-7:]
+last = lines[-9:]   # 御坂峠ルート＋8か所
 [print('   ', l) for l in last]
-ok = len(last) == 7 and all(l.split('|')[1] == '灰' for l in last)
+ok = len(last) == 9 and all(l.split('|')[1] == '灰' for l in last)
 print('OK データが読めないとき全部「灰」' if ok else 'NG データが読めないのに「灰」でないものがある')
 sys.exit(0 if ok else 1)
 PY
