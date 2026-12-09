@@ -122,7 +122,8 @@ public class TenkiActivity extends Activity {
             case "wn": { String s = get(Tenki.WARNING); Tenki.warning(s); return s; }
             case "rd": { String s = get(Tenki.ROAD); Tenki.road(s); return s; }
             case "jt": {
-                String t = new JSONObject(get(Tenki.JARTIC_TARGET)).getString("target");
+                // JARTIC の画面と同じく、時刻を付けて読む（付けないと、途中の置き場に残った古い版が返ることがある。2026-12-09 の試験で5分古い版が返った）
+                String t = new JSONObject(get(Tenki.JARTIC_TARGET + "?_=" + System.currentTimeMillis())).getString("target");
                 String offer = get(String.format(Tenki.JARTIC_OFFER, t)), body = get(String.format(Tenki.JARTIC_R19, t));
                 Tenki.jartic(offer, body);
                 JSONObject o = new JSONObject(); o.put("target", t); o.put("offer", offer); o.put("r19", body);
