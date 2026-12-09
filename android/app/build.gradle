@@ -66,6 +66,9 @@ android {
             resValue 'string', 'app_name', '待機アラーム'
             buildConfigField 'String', 'HOME', '"https://yelloweagle0009-blip.github.io/nippo/taiki/"'
             buildConfigField 'String', 'UA', '" TaikiApp/1"'
+            // 広告（AdMob）。試験と APK は Google の試し用 ID、Google Play 用の AAB だけ本物の ID（作るときに TAIKI_ADMOB_APP・TAIKI_ADMOB_BANNER を渡す）
+            resValue 'string', 'admob_app_id', (System.getenv('TAIKI_ADMOB_APP') ?: 'ca-app-pub-3940256099942544~3347511713')
+            buildConfigField 'String', 'AD_UNIT', '"' + (System.getenv('TAIKI_ADMOB_BANNER') ?: 'ca-app-pub-3940256099942544/9214589741') + '"'
         }
     }
     // 署名の鍵：アプリを更新するとき、前と同じ鍵でないと上書きで入れられない（入れ直すとデータが消える）。
@@ -101,4 +104,7 @@ dependencies {
     koyomiImplementation 'com.google.android.gms:play-services-ads:25.5.0'
     koyomiImplementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     koyomiImplementation 'com.android.billingclient:billing:9.1.0'
+    // 待機アラーム：広告（Google Mobile Ads SDK）・同意の確認（UMP）
+    taikiImplementation 'com.google.android.gms:play-services-ads:25.5.0'
+    taikiImplementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
