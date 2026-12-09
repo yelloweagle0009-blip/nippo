@@ -33,6 +33,9 @@ PY
   ls -la $d
 }
 shot(){ adb exec-out screencap -p > out/$1.png; }
+# 画面を上へ送る（エミュレーターの画面の大きさに合わせる。2026-12-10 の試験では 320x640 だった）
+WH=$(adb shell wm size | tr -d '\r' | grep -o "[0-9]*x[0-9]*" | tail -1); SW=${WH%x*}; SH=${WH#*x}
+up(){ adb shell input swipe $((SW/2)) $((SH*4/5)) $((SW/2)) $((SH/5)) 600; sleep 1; }
 adb logcat -G 16M; adb logcat -c   # 画面の文字を全部ログに出すので、ログの置き場を広げる
 grab before
 adb shell am start -W -n $P/jp.nippo.unkou.TenkiActivity
@@ -71,10 +74,11 @@ PY
 cat out/tenki-screen.txt; cat out/tenki-judge.txt
 # 画面の写真：一覧（上から下まで）と、ルート・卸地の詳しい画面
 shot tenki-list-1
-adb shell input swipe 540 1700 540 500 600; sleep 1; shot tenki-list-2
-adb shell input swipe 540 1700 540 500 600; sleep 1; shot tenki-list-3
+up; shot tenki-list-2
+up; shot tenki-list-3
+up; shot tenki-list-4
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route; sleep 4; shot tenki-route-1
-adb shell input swipe 540 1700 540 500 600; sleep 1; shot tenki-route-2
+up; shot tenki-route-2
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open 卸地; sleep 4; shot tenki-oroshi
 set +x
 R=0
@@ -96,9 +100,9 @@ print('NG 判定が Python と一致しない'); sys.exit(1)
 PY
 # 判定の色が場面ごとに変わるか（パソコンの Java で同じ Tenki.java を動かす）
 mkdir -p out/jc
-curl -sS -L -o out/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
-javac -encoding UTF-8 -cp out/json.jar -d out/jc android/app/src/tenki/java/jp/nippo/unkou/Tenki.java android/tenki-judge/JudgeMain.java || R=1
-python3 android/test-tenki-judge.py out/jc:out/json.jar out/raw/after || R=1
+#  org.json は試験用に自分で書いた小さなもの（android/tenki-judge/org/json）を使う（Maven Central は試験の場所から回数制限で断られた）
+javac -encoding UTF-8 -d out/jc android/tenki-judge/org/json/*.java android/app/src/tenki/java/jp/nippo/unkou/Tenki.java android/tenki-judge/JudgeMain.java || R=1
+python3 android/test-tenki-judge.py out/jc out/raw/after || R=1
 # データが読めないとき：アプリのデータを消し、5つとも読み先をわざと失敗させて開く → 全部「灰」になるか
 set -x
 adb shell pm clear $P
