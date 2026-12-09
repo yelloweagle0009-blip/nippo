@@ -83,11 +83,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease assembleTenkiRelease bundleTaikiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle assembleNippoRelease assembleTaikiRelease assembleRenrakuRelease assembleKyohiRelease assembleKoyomiRelease assembleTenkiRelease --no-daemon --stacktrace 2>&1 | tee build.log
           # ズバリ暦の Google Play 用（AAB）だけ、本物の AdMob の ID で作る。試験と koyomi.apk は Google の試し用 ID のまま
           # （開発中・試験中は試し用の広告を使う決まり https://developers.google.com/admob/android/test-ads ）
+          # 待機アラームの Google Play 用（AAB）も同じく本物の ID で作る（taiki-alarm.apk と試験は試し用 ID のまま）
           ZUBARI_ADMOB_APP=ca-app-pub-6543271544297163~5707756586 ZUBARI_ADMOB_BANNER=ca-app-pub-6543271544297163/7740178502 \
-            gradle bundleKoyomiRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
+          TAIKI_ADMOB_APP=ca-app-pub-6543271544297163~2549194486 TAIKI_ADMOB_BANNER=ca-app-pub-6543271544297163/8539887762 \
+            gradle bundleKoyomiRelease bundleTaikiRelease --no-daemon --stacktrace 2>&1 | tee -a build.log
           # 確かめ：AAB には本物の ID、APK には試し用の ID が入っているか
           python3 - <<'PY'
           import zipfile, sys
@@ -97,6 +99,12 @@ jobs:
           apk = blob('app/build/outputs/apk/koyomi/release/app-koyomi-release.apk')
           ok = (b'ca-app-pub-6543271544297163/7740178502' in aab and b'ca-app-pub-6543271544297163~5707756586' in aab
                 and b'ca-app-pub-3940256099942544/9214589741' in apk and b'ca-app-pub-6543271544297163' not in apk)
+          taab = blob('app/build/outputs/bundle/taikiRelease/app-taiki-release.aab')
+          tapk = blob('app/build/outputs/apk/taiki/release/app-taiki-release.apk')
+          tok = (b'ca-app-pub-6543271544297163/8539887762' in taab and b'ca-app-pub-6543271544297163~2549194486' in taab
+                 and b'ca-app-pub-3940256099942544/9214589741' in tapk and b'ca-app-pub-6543271544297163' not in tapk)
+          print('待機アラームの AdMob ID の確かめ：', 'OK' if tok else 'だめ')
+          ok = ok and tok
           print('AdMob ID の確かめ：', 'OK' if ok else 'だめ')
           sys.exit(0 if ok else 1)
           PY

@@ -12,7 +12,7 @@ grab(){  # 試験の側で、アプリと同じデータを読む（$1 = 置き�
   curl -sS -A "$UA" -o $d/wn.json https://www.jma.go.jp/bosai/warning/data/r8/190000.json
   curl -sS -A "$UA" -o $d/rd.json https://www.pref.yamanashi.jp/dourokisei/kisei_data.json
   curl -sS -A "$UA" -o $d/latest_time.txt https://www.jma.go.jp/bosai/amedas/data/latest_time.txt
-  curl -sS -A "$UA" -o $d/jt_target.json https://www.jartic.or.jp/d/traffic_info/r1/target.json
+  curl -sS -A "$UA" -o $d/jt_target.json "https://www.jartic.or.jp/d/traffic_info/r1/target.json?_=$(date +%s%3N)"
   T=$(python3 -c "import json;print(json.load(open('$d/jt_target.json'))['target'])")
   curl -sS -A "$UA" -o $d/jt_offer.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/offer.json
   curl -sS -A "$UA" -o $d/jt_r19.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/301/R19.json
@@ -37,6 +37,14 @@ for i in $(seq 1 90); do
 done
 sleep 3
 grab after
+# JARTIC は置き場によって新旧の版が混ざって返ることがある（2026-12-09 の試験で、アプリが新しく試験が古い／その逆の両方が起きた）。
+# アプリが読んだ版の番号をログから取り、その版のデータを試験の側でも読んで照らす（ほかのデータは after と同じものを使う）
+JV=$(adb logcat -d -s tenki:I | tr -d '\r' | grep -o "JARTIC の版 [0-9]*" | tail -1 | grep -o "[0-9]*$")
+if [ -n "$JV" ]; then
+  mkdir -p out/raw/app && cp out/raw/after/* out/raw/app/
+  curl -sS -A "$UA" -o out/raw/app/jt_offer.json https://www.jartic.or.jp/d/traffic_info/r1/$JV/d/offer.json
+  curl -sS -A "$UA" -o out/raw/app/jt_r19.json https://www.jartic.or.jp/d/traffic_info/r1/$JV/d/301/R19.json
+fi
 adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log.txt
 cat out/tenki-log.txt | grep -v "画面|"
 # 最後に書かれた画面の文字だけを取り出す
@@ -54,7 +62,7 @@ adb shell input swipe 540 1600 540 400 600; sleep 1; adb exec-out screencap -p >
 adb shell input swipe 540 1600 540 400 600; sleep 1; adb exec-out screencap -p > out/tenki-3.png
 adb shell input swipe 540 1600 540 400 600; sleep 1; adb exec-out screencap -p > out/tenki-4.png
 set +x
-python3 android/test-tenki-check.py out/tenki-screen.txt out/raw/before out/raw/after
+python3 android/test-tenki-check.py out/tenki-screen.txt out/raw/before out/raw/after $([ -d out/raw/app ] && echo out/raw/app)
 R=$?
 echo "結果：$([ $R = 0 ] && echo 合格 || echo 不合格)"
 exit $R

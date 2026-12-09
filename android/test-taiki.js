@@ -11,10 +11,11 @@ process.on('exit', () => { if (!passed) console.log('FAIL: 途中で終わった
     for (let k = 0; k < 20; k++) {
       try {
         const l = await (await fetch('http://127.0.0.1:9223/json')).json(); urls = l.map(x => x.type + ' ' + x.url.slice(0, 60));
-        const g = l.find(x => x.type === 'page');
-        if (g) { const w = new WebSocket(g.webSocketDebuggerUrl); await new Promise((ok, ng) => { w.on('open', ok); w.on('error', ng); });
+        // 広告（AdMob）も中で画面を持つので、ページを全部見て、日本語の知らせが出ているものを探す
+        for (const g of l.filter(x => x.type === 'page')) { const w = new WebSocket(g.webSocketDebuggerUrl); await new Promise((ok, ng) => { w.on('open', ok); w.on('error', ng); });
           txt = await new Promise(ok => { w.on('message', m => { const d = JSON.parse(m); if (d.id === 1) ok(d.result && d.result.result && d.result.result.value || ''); }); w.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'document.body?document.body.innerText:""', returnByValue: true } })); });
           w.close(); if (/電波がつながっていません/.test(txt)) break; }
+        if (/電波がつながっていません/.test(txt)) break;
       } catch (e) { }
       await new Promise(r => setTimeout(r, 1000));
     }

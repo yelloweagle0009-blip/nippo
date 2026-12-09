@@ -37,6 +37,7 @@ fi
 adb exec-out screencap -p > out/shot2.png
 # ---- 待機アラームだけのアプリ（jp.nippo.taiki） ----
 adb install -r taiki-alarm.apk || exit 1
+adb logcat -G 16M   # 広告を読めたかのログ（taiki）が、ほかのログに押し流されて消えないように、ログの置き場を広げる
 adb shell pm grant jp.nippo.taiki android.permission.CAMERA
 adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity
 sleep 25
@@ -50,6 +51,27 @@ else
   node android/test-taiki.js > out/test-taiki.txt 2>&1; TRC=$?
   cat out/test-taiki.txt
   grep -q '^PASS' out/test-taiki.txt || TRC=9
+  # 広告（AdMob の試し用バナー）が画面の下に出たか：アプリのログ「広告：読み込めた」を最大90秒待つ（読めなかったときは理由のコードが出る）
+  # 同意の確認（UMP）の問い合わせが試験の場所の回線で失敗したときは、アプリを開き直してもう1回だけ試す
+  AD=no
+  for round in 1 2; do
+    for i in $(seq 1 45); do
+      L=$(adb logcat -d -s taiki:I | tr -d '\r' | grep "広告：")
+      echo "$L" | grep -q "読み込めた" && { AD=yes; break; }
+      echo "$L" | grep -q "読めなかった" && break
+      adb logcat -d -s UserMessagingPlatform:W | grep -q "Error making request" && { AD=ump; break; }
+      sleep 2
+    done
+    [ "$AD" = yes ] && break
+    if [ $round = 1 ]; then adb logcat -c; adb shell am force-stop jp.nippo.taiki; adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity; sleep 8; TPID=$(adb shell pidof jp.nippo.taiki | tr -d '\r'); adb forward tcp:9223 localabstract:webview_devtools_remote_$TPID; AD=no; fi
+  done
+  adb exec-out screencap -p > out/shot-taiki-ad.png
+  echo "待機アラームの広告：$AD"
+  if [ "$AD" = ump ]; then
+    echo "注意：同意の確認（UMP）の問い合わせがこの試験の場所の回線で2回とも失敗したので、広告が出るかは確かめられなかった（アプリの不具合ではない）"
+  elif [ "$AD" != yes ]; then
+    echo "待機アラームの広告が出ていない。アプリのログ："; adb logcat -d -s taiki:I | tail -20; adb logcat -d | grep -E "Ads:|AdMob|Consent|UserMessagingPlatform" | tail -40; TRC=12
+  fi
   if [ $TRC -eq 0 ]; then
     adb shell cmd connectivity airplane-mode enable
     adb shell svc wifi disable
