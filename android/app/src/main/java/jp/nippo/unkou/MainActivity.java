@@ -94,13 +94,24 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
+        // 待機アラームだけ：画面の一番下に広告（AdMob のバナー）の場所を作る。広告の部品は待機アラームにだけ入っている（TaikiAds）
+        android.view.View root = web;
+        android.widget.FrameLayout adBox = null;
+        if ("taiki".equals(BuildConfig.FLAVOR)) {
+            android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+            col.setOrientation(android.widget.LinearLayout.VERTICAL);
+            col.addView(web, new android.widget.LinearLayout.LayoutParams(-1, 0, 1f));
+            adBox = new android.widget.FrameLayout(this);
+            col.addView(adBox, new android.widget.LinearLayout.LayoutParams(-1, -2));
+            root = col;
+        }
         // Android 15 以降を対象にしたアプリ（Google Play 版の待機アラーム）を Android 15 以降の端末で開くと、画面が上下の帯（時計・戻るボタン）の下まで広がる。
         // ページが帯に隠れないように、帯の分だけ内側に寄せる。帯の後ろはページと同じ色にする
         if (Build.VERSION.SDK_INT >= 35 && getApplicationInfo().targetSdkVersion >= 35) {   // 広がるのは Android 15 以降の端末だけ
             final boolean dark = BuildConfig.HOME.contains("/taiki/");
             android.widget.FrameLayout box = new android.widget.FrameLayout(this);
             box.setBackgroundColor(dark ? 0xFF0D0A14 : 0xFFF5F2FA);
-            box.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            box.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
             setContentView(box);
             box.setOnApplyWindowInsetsListener((v, ins) -> {
                 android.graphics.Insets b = ins.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
@@ -111,7 +122,11 @@ public class MainActivity extends Activity {
             if (getWindow().getInsetsController() != null)   // 暗い画面では、時計などの文字を白にする
                 getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                         android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
-        } else setContentView(web);
+        } else setContentView(root);
+        if (adBox != null) {
+            try { Class.forName("jp.nippo.unkou.TaikiAds").getMethod("show", Activity.class, android.widget.FrameLayout.class).invoke(null, this, adBox); }
+            catch (Exception e) { android.util.Log.w("taiki", "広告を出せない：" + e); }
+        }
         // Android 16 以降を対象にしたアプリでは「戻る」の知らせ方が変わるので、新しい方法でも受け取る（ページを1つ戻る／戻れなければ閉じる）
         if (Build.VERSION.SDK_INT >= 33 && getApplicationInfo().targetSdkVersion >= 36)
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> {
