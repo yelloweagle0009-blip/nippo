@@ -87,7 +87,8 @@ public class Tenki {
 
     // ===== 天気予報 =====
     static class Forecast { long report; Map<String, String[]> weathers = new LinkedHashMap<>(); Map<String, String> temps = new LinkedHashMap<>();
-        Map<String, long[]> wtimes = new LinkedHashMap<>(); Map<String, String[]> wtext = new LinkedHashMap<>(); }
+        Map<String, long[]> wtimes = new LinkedHashMap<>(); Map<String, String[]> wtext = new LinkedHashMap<>();
+        Map<String, long[]> ptimes = new LinkedHashMap<>(); Map<String, String[]> pops = new LinkedHashMap<>(); }   // 6時間ごとの降水確率（時刻は区切りの始め）
     static Forecast forecast(String body) throws Exception {
         JSONArray a = new JSONArray(body);
         JSONObject f = a.getJSONObject(0);
@@ -108,6 +109,19 @@ public class Tenki {
                 lines[k] = fmt("d日(E)", times[k]) + "　" + text[k];
             }
             r.weathers.put(code, lines); r.wtimes.put(code, times); r.wtext.put(code, text);
+        }
+        // 2つ目：6時間ごとの降水確率（0〜6時・6〜12時・12〜18時・18〜24時。2026-12-10 の版で確かめた：timeDefines は区切りの始めの時刻、pops は "%" の数字）
+        if (ts.length() > 1) {
+            JSONObject t1 = ts.getJSONObject(1);
+            JSONArray td1 = t1.getJSONArray("timeDefines"), ar1 = t1.getJSONArray("areas");
+            for (int i = 0; i < ar1.length(); i++) {
+                JSONObject ar = ar1.getJSONObject(i);
+                JSONArray pp = ar.optJSONArray("pops"); if (pp == null) continue;
+                int n = Math.min(pp.length(), td1.length());
+                long[] tm = new long[n]; String[] pv = new String[n];
+                for (int k = 0; k < n; k++) { tm[k] = iso(td1.getString(k)); pv[k] = pp.getString(k); }
+                r.ptimes.put(ar.getJSONObject("area").getString("code"), tm); r.pops.put(ar.getJSONObject("area").getString("code"), pv);
+            }
         }
         // 3つ目：甲府・河口湖の気温。その日の 9時 の値が「日中の最高」、0時 の値が「朝の最低」（発表した日の朝の最低は、気象庁のページと同じく出さない）
         //  2026-12-08 5時発表の版で、気象庁のページ（今日：朝の最低 -・日中の最高 21／明日：11・12）と同じになることを確かめた
@@ -243,6 +257,9 @@ public class Tenki {
     //  卸地（富士河口湖町勝山）→ 富士パノラマライン・横町バイパス（国道139号）→ 県道707号 → 河口湖大橋 → 御坂みち（国道137号）
     //  → 圭林バイパス（地図の番号 305）→ 積地（笛吹市境川町石橋）
     static final String ROUTE_TEXT = "勝山→国道139号（富士パノラマライン）→県道707号→河口湖大橋→国道137号（御坂みち）→圭林バイパス（305）→境川";
+    // ふだんの1日の動き（ハジメさんの運行管理日報 2026-10-27 から）：8:00 車庫発 → KFKマシンセンター・国母パナソニック → 11:15 KFK甲府南（積地）
+    //  → 12:00 発・峠を越えて 13:30 牧野フライス勝山（卸地）→ 15:05 発・峠を越えて 16:00 KFK甲府南 → 17:10 車庫。午後は牧野フライスの待ちで遅れ、車庫が18時過ぎになることもある
+    static final String ROUTE_TIMES = "峠を通るのは 行き12時〜13時半ごろ・帰り15時〜16時ごろ（牧野フライスの待ちで遅れることあり）";
     static final String[] ROUTE_WORDS = {"137号", "１３７号", "139号", "１３９号", "707号", "７０７号", "305号", "３０５号",
             "富士パノラマライン", "横町バイパス", "御坂みち", "圭林", "河口湖大橋"};
     static boolean routeName(String s) { for (String w : ROUTE_WORDS) if (s.contains(w)) return true; return false; }

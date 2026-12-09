@@ -258,7 +258,9 @@ public class TenkiActivity extends Activity {
         reasons(in, r, 17);
         Tenki.Obs kw = d.obs.get("49251");
         if (kw != null) in.addView(lp(text("河口湖　" + kw.temp + "℃・雨 " + kw.prec1h + "mm・積雪 " + kw.snow + "cm", 17, INK, true), 10));
-        in.addView(lp(text("国道137号 御坂みち（新御坂トンネル）ほか正式ルート", 13, QUIET, false), 6));
+        in.addView(lp(popStrip(d, "190020", "東部・富士五湖"), 12));
+        in.addView(lp(text(Tenki.ROUTE_TIMES, 13, QUIET, false), 6));
+        in.addView(lp(text("国道137号 御坂みち（新御坂トンネル）ほか正式ルート", 13, QUIET, false), 4));
         in.addView(lp(text("押すと規制の一覧と予報 ›", 14, PURPLE, true), 8));
         card.addView(in);
         card.setOnClickListener(v -> open("route"));
@@ -272,6 +274,43 @@ public class TenkiActivity extends Activity {
         box.addView(lp(text(sources(d), 12, QUIET, false), 10));
     }
     View lp(View v, int top) { v.setLayoutParams(gap(top)); return v; }
+
+    // 見る日：18時までは今日、18時を過ぎたら明日（次の運行の日）
+    long targetDay(long now) { return Integer.parseInt(Tenki.fmt("H", now)) < 18 ? now : now + 86400_000L; }
+    // その日の 6時・12時・18時から始まる区切りの降水確率（無ければ null）
+    String[] pops3(Tenki.Forecast fc, String area, long day) {
+        if (fc == null || !fc.ptimes.containsKey(area)) return null;
+        long[] pt = fc.ptimes.get(area); String[] pv = fc.pops.get(area);
+        String d = Tenki.day(day); String[] out = new String[3]; boolean any = false;
+        for (int k = 0; k < pt.length; k++) if (Tenki.day(pt[k]).equals(d)) {
+            int hh = Integer.parseInt(Tenki.fmt("H", pt[k]));
+            int i = hh == 6 ? 0 : hh == 12 ? 1 : hh == 18 ? 2 : -1;
+            if (i >= 0) { out[i] = pv[k]; any = true; }
+        }
+        return any ? out : null;
+    }
+    static final String[] BLOCK = {"6〜12時", "12〜18時", "18〜24時"};
+    // 降水確率を3つの箱で出す。峠を通る 12〜18時 の箱を紫の枠で目立たせる
+    View popStrip(Data d, String area, String label) {
+        LinearLayout all = new LinearLayout(this); all.setOrientation(LinearLayout.VERTICAL);
+        long day = targetDay(d.now);
+        all.addView(text(Tenki.fmt("d日(E)", day) + "の降水確率（" + label + "）", 14, QUIET, true));
+        String[] p3 = pops3(d.fc, area, day);
+        if (p3 == null) { all.addView(text("まだ読めていません", 14, QUIET, false)); return all; }
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 3; i++) {
+            LinearLayout b = new LinearLayout(this); b.setOrientation(LinearLayout.VERTICAL); b.setGravity(Gravity.CENTER_HORIZONTAL);
+            GradientDrawable g = round(i == 1 ? 0xFFF1EAF8 : 0xFFF6F5F8, 10);
+            if (i == 1) g.setStroke(dp(2), PURPLE);
+            b.setBackground(g); b.setPadding(dp(4), dp(6), dp(4), dp(6));
+            b.addView(text(BLOCK[i] + (i == 1 ? "\n峠を通る" : "\n"), 12, i == 1 ? PURPLE : QUIET, i == 1));
+            b.addView(text(p3[i] == null ? "－" : p3[i] + "%", 22, INK, true));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (i > 0) lp.leftMargin = dp(6);
+            row.addView(b, lp);
+        }
+        all.addView(lp(row, 4));
+        return all;
+    }
 
     void reasons(LinearLayout to, Tenki.Judge j, float sp) {
         List<String> rs = j.reasons();
@@ -319,6 +358,12 @@ public class TenkiActivity extends Activity {
         if (t != null) ob.append(Tenki.amedasName(t.id)).append(" ").append(t.temp).append("℃・雨 ").append(t.prec1h).append("mm");
         if (s != null && s.hasSnow) ob.append("・積雪 ").append(s.snow).append("cm");
         if (ob.length() > 0) in.addView(lp(text(ob.toString(), 16, INK, true), 2));
+        String[] p3 = pops3(d.fc, pl[3], targetDay(d.now));
+        if (p3 != null) {
+            StringBuilder ps = new StringBuilder(Tenki.fmt("d日 ", targetDay(d.now)) + "降水確率 ");
+            for (int i = 0; i < 3; i++) { if (i > 0) ps.append("・"); ps.append(BLOCK[i]).append(" ").append(p3[i] == null ? "－" : p3[i] + "%"); }
+            in.addView(lp(text(ps.toString(), 14, QUIET, false), 2));
+        }
         if (j.level != Tenki.GREEN) { LinearLayout rs = new LinearLayout(this); rs.setOrientation(LinearLayout.VERTICAL); reasons(rs, j, 14); in.addView(lp(rs, 6)); }
         row.setOnClickListener(v -> open(pl[0]));
         return row;
@@ -431,6 +476,12 @@ public class TenkiActivity extends Activity {
         sb.append("　").append(when(fc.report)).append(" 発表").append(stale("fc", fc.report)).append("\n");
         String[] w = fc.weathers.get(area);
         if (w != null) for (String s : w) sb.append("　").append(s).append("\n");
+        long[] pt = fc.ptimes.get(area); String[] pv = fc.pops.get(area);
+        if (pt != null) {
+            sb.append("　降水確率：");
+            for (int k = 0; k < pt.length; k++) { if (k > 0) sb.append("／"); sb.append(Tenki.fmt("d日 H時〜 ", pt[k])).append(pv[k]).append("%"); }
+            sb.append("\n");
+        }
         if (tempPoint != null && fc.temps.containsKey(tempPoint)) sb.append("　").append(Tenki.amedasName(tempPoint)).append("の気温：").append(fc.temps.get(tempPoint)).append("\n");
     }
     void obsLines(StringBuilder sb, Tenki.Obs t, Tenki.Obs s) {
