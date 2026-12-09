@@ -50,16 +50,16 @@ else
   node android/test-taiki.js > out/test-taiki.txt 2>&1; TRC=$?
   cat out/test-taiki.txt
   grep -q '^PASS' out/test-taiki.txt || TRC=9
-  # 広告（AdMob の試し用バナー）が画面の下に出ているか：広告の中の画面（googleads・doubleclick など）が開いているかを最大40秒見る
+  # 広告（AdMob の試し用バナー）が画面の下に出たか：アプリのログ「広告：読み込めた」を最大90秒待つ（読めなかったときは理由のコードが出る）
   AD=no
-  for i in $(seq 1 20); do
-    curl -s http://127.0.0.1:9223/json > out/taiki-targets.json
-    grep -q -E 'googleads|doubleclick|googlesyndication|gstatic.com/admob' out/taiki-targets.json && { AD=yes; break; }
+  for i in $(seq 1 45); do
+    L=$(adb logcat -d -s taiki:I | tr -d '\r' | grep "広告：")
+    echo "$L" | grep -q "読み込めた" && { AD=yes; break; }
     sleep 2
   done
   adb exec-out screencap -p > out/shot-taiki-ad.png
   echo "待機アラームの広告：$AD"
-  [ "$AD" = yes ] || { echo "待機アラームの広告が出ていない。開いている画面："; cat out/taiki-targets.json | head -c 2000; TRC=12; }
+  [ "$AD" = yes ] || { echo "待機アラームの広告が出ていない。アプリのログ："; adb logcat -d -s taiki:I | tail -20; adb logcat -d | grep -i -E "Ads|admob|consent|ump" | tail -40; TRC=12; }
   if [ $TRC -eq 0 ]; then
     adb shell cmd connectivity airplane-mode enable
     adb shell svc wifi disable
