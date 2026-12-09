@@ -266,8 +266,8 @@ public class TenkiActivity extends Activity {
         card.setOnClickListener(v -> open("route"));
         box.addView(card, gap(14));
 
-        // 6か所（積地・卸地を先に）
-        String[] order = {"積地", "卸地", "車庫", "会社", "自宅", "実家"};
+        // 8か所（積地・卸地を先に、次にふだん寄る所）
+        String[] order = {"積地", "卸地", "KFKマシンセンター", "国母パナソニック", "車庫", "会社", "自宅", "実家"};
         for (String name : order) for (String[] pl : Tenki.PLACES) if (pl[0].equals(name)) box.addView(placeCard(d, pl), gap(10));
 
         box.addView(lp(text("●の色：赤＝規制・警報あり　黄＝雪や凍結に注意　緑＝特になし　灰＝データが取れていない\n凍結の目安（気温1℃以下で1時間に0.5mm以上の降水）は、このアプリのために決めた数字で、気象庁の基準ではありません。\n運転してよいかはアプリでは決めません。", 13, QUIET, false), 16));
