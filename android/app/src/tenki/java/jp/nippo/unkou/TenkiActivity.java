@@ -167,22 +167,22 @@ public class TenkiActivity extends Activity {
 
         // 御坂峠ルート
         sb.append("\n■ 御坂峠ルート（国道137号・新御坂トンネル）\n");
+        sb.append("正式ルート：").append(Tenki.ROUTE_TEXT).append("\n");
         forecastLines(sb, fc, "190020", "49251");
         obsLines(sb, obs.get("49251"), obs.get("49251"));
         sb.append("道路規制（山梨県）");
         if (rd == null) sb.append("：まだ読めていません\n");
         else {
             sb.append("　").append(when(rd.updated)).append(" 更新").append(stale("rd", rd.updated)).append("\n");
-            if (rd.items.isEmpty()) sb.append("　国道137号と、ルート周辺の雪・凍結の規制：なし（県の規制 全").append(rd.total).append("件のうち）\n");
+            if (rd.items.isEmpty()) sb.append("　正式ルート上の規制と、ルート周辺の雪・凍結の規制：なし（県の規制 全").append(rd.total).append("件のうち）\n");
             else for (String s : rd.items) sb.append("　・").append(s).append("\n");
         }
         sb.append("道路交通情報（JARTIC・山梨県の一般道）");
         if (jt == null) sb.append("：まだ読めていません\n");
         else {
             sb.append("　").append(when(jt.time)).append(" 現在").append(stale("jt", jt.time)).append("\n");
-            if (jt.items.isEmpty()) sb.append("　国道137号と、ルートの周りの規制：なし（山梨県の規制 全").append(jt.total).append("件のうち）\n");
+            if (jt.items.isEmpty()) sb.append("　正式ルート上の規制：なし（山梨県の規制 全").append(jt.total).append("件のうち）\n");
             else for (String s : jt.items) sb.append("　・").append(s).append("\n");
-            if (!jt.winter.isEmpty()) sb.append("　（ルートの周りの冬期閉鎖 ").append(jt.winter.size()).append("件は省略）\n");
         }
         warnLines(sb, wn, "1943000", "富士河口湖町");
 
