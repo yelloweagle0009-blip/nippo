@@ -197,13 +197,12 @@ public class Tenki {
         for (int i = 1; i < a.length(); i++) {
             JSONObject x = a.getJSONObject(i);
             String rosen = x.optString("rosen"), genin = x.optString("genin"), naiyou = x.optString("naiyou");
-            // 国道137号：路線名が「【137号】」を含む（または「137号」で始まる）もの全部
-            boolean r137 = rosen.contains("【137号】") || rosen.startsWith("137号");
             boolean snow = false;
             for (String w : SNOW_WORDS) if (genin.contains(w) || naiyou.contains(w)) snow = true;
             double lat = parse(x.optString("lat")), lng = parse(x.optString("lng"));
-            boolean near = lat >= 35.45 && lat <= 35.70 && lng >= 138.55 && lng <= 138.85;
-            if (!(r137 || (snow && near))) continue;
+            boolean area = routeArea(lat, lng);
+            // 正式ルートの道（名前と位置の両方が合うもの）は原因を問わず全部、ほかの道はルートの範囲にある雪・凍結の規制だけ
+            if (!((routeName(rosen) && area) || (snow && area))) continue;
             StringBuilder s = new StringBuilder();
             s.append(rosen).append("：").append(naiyou).append("（").append(kubunName(x.optString("kubun"))).append("・").append(genin).append("）");
             String kaijo = x.optString("kaijo"); if (!kaijo.isEmpty()) s.append(" 解除予定 ").append(kaijo);
@@ -212,11 +211,20 @@ public class Tenki {
         }
         return r;
     }
+    // 大型トラックの正式な運行ルート（ハジメさんの Google マップの画面 2026-12-09）
+    //  卸地（富士河口湖町勝山）→ 富士パノラマライン・横町バイパス（国道139号）→ 県道707号 → 河口湖大橋 → 御坂みち（国道137号）
+    //  → 圭林バイパス（地図の番号 305）→ 積地（笛吹市境川町石橋）
+    static final String ROUTE_TEXT = "勝山→国道139号（富士パノラマライン）→県道707号→河口湖大橋→国道137号（御坂みち）→圭林バイパス（305）→境川";
+    static final String[] ROUTE_WORDS = {"137号", "１３７号", "139号", "１３９号", "707号", "７０７号", "305号", "３０５号",
+            "富士パノラマライン", "横町バイパス", "御坂みち", "圭林", "河口湖大橋"};
+    static boolean routeName(String s) { for (String w : ROUTE_WORDS) if (s.contains(w)) return true; return false; }
+    // ルートが通る範囲（勝山〜河口湖〜御坂峠〜境川）。同じ番号の道でも、この外（本栖や富士吉田の先など）は外す
+    static boolean routeArea(double lat, double lng) { return lat >= 35.46 && lat <= 35.66 && lng >= 138.60 && lng <= 138.80; }
     static double parse(String s) { try { return Double.parseDouble(s); } catch (Exception e) { return Double.NaN; } }
 
     // ===== 道路交通情報（JARTIC、山梨県の一般道） =====
-    //  拾うもの：国道137号の全件と、位置がルートの周り（北緯35.45〜35.75・東経138.40〜138.85）にあるもの。冬期閉鎖は別に数だけ出す
-    static class Jartic { long time; List<String> items = new ArrayList<>(); List<String> winter = new ArrayList<>(); int total; }
+    //  拾うもの：正式ルートの道（ROUTE_WORDS）で、位置がルートの範囲（routeArea）にあるもの
+    static class Jartic { long time; List<String> items = new ArrayList<>(); int total; }
     static Jartic jartic(String offer, String body) throws Exception {
         Jartic r = new Jartic();
         JSONArray d = new JSONObject(offer).getJSONArray("D");
@@ -229,17 +237,14 @@ public class Tenki {
             String rd = p.optString("rd"), road = p.optString("r");
             if (rd.isEmpty()) continue;   // 規制の中身が無いもの（地図の目印だけ）は数えない
             r.total++;
-            boolean r137 = road.contains("１３７号") || road.contains("137号");
-            boolean near = false;
+            boolean area = false;
             JSONArray pts = p.optJSONArray("p");
             if (pts != null) for (int k = 0; k < pts.length(); k++) {
                 JSONArray pt = pts.optJSONArray(k); if (pt == null) continue;
-                double lng = pt.optDouble(0), lat = pt.optDouble(1);
-                if (lat >= 35.45 && lat <= 35.75 && lng >= 138.40 && lng <= 138.85) near = true;
+                if (routeArea(pt.optDouble(1), pt.optDouble(0))) area = true;
             }
-            if (!(r137 || near)) continue;
-            String s = road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i");
-            if ("冬期閉鎖".equals(rd) && !r137) r.winter.add(s); else r.items.add(s);
+            if (!(routeName(road) && area)) continue;
+            r.items.add(road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i"));
         }
         return r;
     }
