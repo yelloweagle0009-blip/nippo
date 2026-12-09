@@ -354,19 +354,29 @@ public class TenkiActivity extends Activity {
         box.addView(rs, gap(10));
         box.addView(sectioned(sb.toString()), gap(10));
     }
-    // 「■」「予報」などの見出しの行を太くした文字のカード
+    // 詳しい文字を、見出し（予報・警報・アメダス・道路規制など）ごとのカードに分ける。見出しの「　」より後ろ（発表時刻など）は小さく灰色で出す
     View sectioned(String s) {
-        SpannableStringBuilder b = new SpannableStringBuilder();
+        LinearLayout all = new LinearLayout(this); all.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout card = null;
         for (String line : s.split("\n")) {
-            int st = b.length(); b.append(line).append("\n");
-            if (!line.startsWith("　") && !line.isEmpty()) {
-                b.setSpan(new StyleSpan(Typeface.BOLD), st, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                b.setSpan(new ForegroundColorSpan(PURPLE), st, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (line.isEmpty()) continue;
+            boolean body = line.startsWith("　");
+            if (!body || card == null) {
+                card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(round(0xFFFFFFFF, 14)); card.setPadding(dp(16), dp(10), dp(16), dp(12));
+                all.addView(card, gap(all.getChildCount() == 0 ? 0 : 8));
             }
+            if (!body) {
+                int k = line.indexOf('　');
+                String head = k > 0 ? line.substring(0, k) : line, sub = k > 0 ? line.substring(k + 1).trim() : "";
+                card.addView(text(head, 16, PURPLE, true));
+                if (!sub.isEmpty()) card.addView(text(sub, 13, sub.contains("更新できません") ? LV_COLOR[Tenki.RED] : QUIET, false));
+                continue;
+            }
+            TextView t = text(line.trim(), 16, INK, false); t.setTextIsSelectable(true);
+            card.addView(lp(t, 4));
         }
-        TextView t = text(b, 16, INK, false); t.setTextIsSelectable(true);
-        t.setBackground(round(0xFFFFFFFF, 14)); t.setPadding(dp(16), dp(12), dp(16), dp(12));
-        return t;
+        return all;
     }
     String sources(Data d) {
         StringBuilder s = new StringBuilder("データの時刻：");
