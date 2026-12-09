@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 待機アラーム：広告（AdMob）の アプリ ID。本物の ID は Google Play 用の AAB だけに入れ、APK と試験は Google の試し用 ID -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id" />
+    </application>
+</manifest>
