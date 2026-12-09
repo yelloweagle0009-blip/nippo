@@ -1,6 +1,6 @@
 package jp.nippo.unkou;
 
-// 自分専用お天気アプリ：気象庁と山梨県の公開データを読んで、関係地6か所と御坂峠ルートの値を文字で並べる（第1段階：画面は文字だけ）
+// 自分専用お天気アプリ：気象庁と山梨県・JARTIC の公開データを読んで、関係地6か所と御坂峠ルートの値を並べ、赤・黄・緑・灰の4段階で判定する
 //  データの形は 2026-12-06・12-08 に実物を開いて確かめた（指示書「自分専用お天気アプリ 指示書」のデータ源1・2）
 
 import org.json.JSONArray;
@@ -77,7 +77,8 @@ public class Tenki {
         catch (Exception e) { return 0; }
     }
 
-    // アメダスの最新時刻から、読むファイルの日付と3時間区切りの頭（00・03…21）を出す
+    // アメダスの最新時刻から、読むファイルの日付と3時間区切りの頭（00・03…21）を出す。back=1 なら1つ前の区切り、2 なら2つ前
+    static String[] amedasFile(long latest, int back) { return amedasFile(latest - back * 3 * 3600_000L); }
     static String[] amedasFile(long latest) {
         String ymd = fmt("yyyyMMdd", latest);
         int h = Integer.parseInt(fmt("H", latest));
@@ -85,7 +86,8 @@ public class Tenki {
     }
 
     // ===== 天気予報 =====
-    static class Forecast { long report; Map<String, List<String>> days = new LinkedHashMap<>(); Map<String, String[]> weathers = new LinkedHashMap<>(); Map<String, String> temps = new LinkedHashMap<>(); }
+    static class Forecast { long report; Map<String, String[]> weathers = new LinkedHashMap<>(); Map<String, String> temps = new LinkedHashMap<>();
+        Map<String, long[]> wtimes = new LinkedHashMap<>(); Map<String, String[]> wtext = new LinkedHashMap<>(); }
     static Forecast forecast(String body) throws Exception {
         JSONArray a = new JSONArray(body);
         JSONObject f = a.getJSONObject(0);
@@ -100,9 +102,12 @@ public class Tenki {
             JSONObject ar = areas.getJSONObject(i);
             String code = ar.getJSONObject("area").getString("code");
             JSONArray w = ar.getJSONArray("weathers");
-            String[] lines = new String[w.length()];
-            for (int k = 0; k < w.length(); k++) lines[k] = fmt("d日(E)", iso(td.getString(k))) + "　" + w.getString(k).replace("　", " ").trim();
-            r.weathers.put(code, lines);
+            String[] lines = new String[w.length()], text = new String[w.length()]; long[] times = new long[w.length()];
+            for (int k = 0; k < w.length(); k++) {
+                times[k] = iso(td.getString(k)); text[k] = w.getString(k).replace("　", " ").trim();
+                lines[k] = fmt("d日(E)", times[k]) + "　" + text[k];
+            }
+            r.weathers.put(code, lines); r.wtimes.put(code, times); r.wtext.put(code, text);
         }
         // 3つ目：甲府・河口湖の気温。その日の 9時 の値が「日中の最高」、0時 の値が「朝の最低」（発表した日の朝の最低は、気象庁のページと同じく出さない）
         //  2026-12-08 5時発表の版で、気象庁のページ（今日：朝の最低 -・日中の最高 21／明日：11・12）と同じになることを確かめた
@@ -132,7 +137,7 @@ public class Tenki {
     }
 
     // ===== 警報・注意報 =====
-    static class Warn { long report; Map<String, List<String>> byCity = new LinkedHashMap<>(); }
+    static class Warn { long report; Map<String, List<String>> byCity = new LinkedHashMap<>(); Map<String, List<String[]>> codes = new LinkedHashMap<>(); }
     static Warn warning(String body) throws Exception {
         JSONArray a = new JSONArray(body);
         Warn r = new Warn();
@@ -146,13 +151,14 @@ public class Tenki {
                 JSONObject it = c20.getJSONObject(k);
                 String city = it.optString("areaCode");
                 List<String> l = r.byCity.get(city); if (l == null) { l = new ArrayList<>(); r.byCity.put(city, l); }
+                List<String[]> cl = r.codes.get(city); if (cl == null) { cl = new ArrayList<>(); r.codes.put(city, cl); }
                 JSONArray kinds = it.optJSONArray("kinds"); if (kinds == null) continue;
                 for (int m = 0; m < kinds.length(); m++) {
                     JSONObject kd = kinds.getJSONObject(m);
                     String st = kd.optString("status"), code = kd.optString("code");
                     if (code.isEmpty() || "解除".equals(st) || "発表警報・注意報はなし".equals(st)) continue;
                     String s = kindName(code) + "（" + st + "）";
-                    if (!l.contains(s)) l.add(s);
+                    if (!l.contains(s)) { l.add(s); cl.add(new String[]{code, s}); }
                 }
             }
         }
@@ -160,7 +166,8 @@ public class Tenki {
     }
 
     // ===== アメダス =====
-    static class Obs { String id; long tempTime, snowTime; String temp = "-", prec1h = "-", snow = "-", snow1h = "-", snow12h = "-"; boolean hasSnow; }
+    static class Obs { String id; long tempTime, snowTime; String temp = "-", prec1h = "-", snow = "-", snow1h = "-", snow12h = "-"; boolean hasSnow;
+        List<double[]> hourly = new ArrayList<>(); }   // 毎正時の行（時刻ミリ秒・気温・1時間降水量）。凍結の目安に使う
     static String v(JSONObject row, String key) {
         JSONArray x = row.optJSONArray(key);
         if (x == null || x.isNull(0)) return "-";
@@ -179,11 +186,28 @@ public class Tenki {
         }
         if (lastTemp != null) { JSONObject row = o.getJSONObject(lastTemp); r.tempTime = amedasKey(lastTemp); r.temp = v(row, "temp"); r.prec1h = v(row, "precipitation1h"); }
         if (lastSnow != null) { JSONObject row = o.getJSONObject(lastSnow); r.hasSnow = true; r.snowTime = amedasKey(lastSnow); r.snow = v(row, "snow"); r.snow1h = v(row, "snow1h"); r.snow12h = v(row, "snow12h"); }
+        addHourly(r, o);
         return r;
     }
+    // 前の3時間区切りのファイルの毎正時の行も足す（直近6時間を見るため）
+    static void addHourly(Obs r, JSONObject o) throws Exception {
+        java.util.Iterator<String> it = o.keys();
+        while (it.hasNext()) {
+            String k = it.next(); if (!k.endsWith("0000")) continue;   // 毎正時（mm=00, ss=00）の行だけ
+            JSONObject row = o.getJSONObject(k);
+            double t = num(v(row, "temp")), pr = num(v(row, "precipitation1h"));
+            long ms = amedasKey(k);
+            boolean dup = false; for (double[] h : r.hourly) if (h[0] == ms) dup = true;
+            if (!dup) r.hourly.add(new double[]{ms, t, pr});
+        }
+    }
+    static double num(String s) { try { return Double.parseDouble(s); } catch (Exception e) { return Double.NaN; } }
 
     // ===== 道路規制（山梨県） =====
-    static class Road { long updated; List<String> items = new ArrayList<>(); int total; }
+    static class Road { long updated; List<String> items = new ArrayList<>(); List<RoadItem> list = new ArrayList<>(); int total; }
+    // 規制1件。start・end は UNIX 秒×1000（kisei_data.json の start_time・end_time。end が空なら 0）
+    //  2026-12-10 に実物で確かめた：富士山マラソンの県道707号は start_time が 12/13 9:00、end_time が 10:10 で、内容の「（09:00～10:10）」と同じ
+    static class RoadItem { String rosen, naiyou, line; long start, end; boolean snow; }
     static final String[] SNOW_WORDS = {"雪", "凍結", "積雪", "チェーン", "スタッドレス"};
     static String kubunName(String k) {
         switch (k) { case "11": return "災害"; case "12": return "工事"; case "13": return "雨量規制"; case "14": return "冬期閉鎖"; case "15": return "イベント"; case "16": return "その他"; }
@@ -208,6 +232,10 @@ public class Tenki {
             String kaijo = x.optString("kaijo"); if (!kaijo.isEmpty()) s.append(" 解除予定 ").append(kaijo);
             String uk = x.optString("ukairo"); if (!uk.isEmpty()) s.append(" 迂回路 ").append(uk);
             r.items.add(s.toString());
+            RoadItem ri = new RoadItem(); ri.rosen = rosen; ri.naiyou = naiyou; ri.line = s.toString(); ri.snow = snow;
+            ri.start = (long) (num(x.optString("start_time")) * 1000); ri.end = (long) (num(x.optString("end_time")) * 1000);
+            if (ri.start < 0) ri.start = 0; if (ri.end < 0) ri.end = 0;
+            r.list.add(ri);
         }
         return r;
     }
@@ -247,5 +275,99 @@ public class Tenki {
             r.items.add(road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i"));
         }
         return r;
+    }
+
+    // ===== 判定（赤・黄・緑・灰） =====
+    //  指示書「表示の判定ルール」のとおり。赤・黄に当てはまる理由を全部集め、一番重い色にする。
+    //  赤・黄が無く、読めていない・古いデータがあるときは「灰」（緑にはしない）。
+    static final int GRAY = 0, GREEN = 1, YELLOW = 2, RED = 3;
+    static final String[] LEVEL_NAME = {"灰", "緑", "黄", "赤"};
+    static final String[] LEVEL_WORD = {"取れていない", "特になし", "雪や凍結に注意", "規制・警報あり"};
+    static final java.util.Set<String> RED_CODES = new java.util.HashSet<>(java.util.Arrays.asList("06", "02", "36", "32"));
+    static final java.util.Set<String> YELLOW_CODES = new java.util.HashSet<>(java.util.Arrays.asList("12", "13", "22", "23", "25", "26"));
+    // 凍結の目安（このアプリのために決めた数字で、気象庁の基準ではない）
+    static final double ICE_TEMP = 1.0, ICE_PREC = 0.5;
+    static class Judge {
+        int level = GREEN; boolean hit; List<String> red = new ArrayList<>(), yellow = new ArrayList<>(), missing = new ArrayList<>();
+        void r(String s) { if (!red.contains(s)) red.add(s); }
+        void y(String s) { if (!yellow.contains(s)) yellow.add(s); }
+        void m(String s) { if (!missing.contains(s)) missing.add(s); }
+        Judge done() { level = !red.isEmpty() ? RED : !yellow.isEmpty() ? YELLOW : !missing.isEmpty() ? GRAY : GREEN; return this; }
+        List<String> reasons() {
+            List<String> l = new ArrayList<>(red); l.addAll(yellow);
+            for (String x : missing) l.add("取れていない：" + x);
+            return l;
+        }
+    }
+    static String day(long ms) { return fmt("yyyyMMdd", ms); }
+    // 1か所の判定。fresh* は「アプリが最近読めているか」（予報・警報は6時間以内、アメダスは観測時刻で見る）
+    static Judge judgePlace(String[] pl, Forecast fc, boolean freshFc, Warn wn, boolean freshWn, Obs t, Obs sn, long now) {
+        Judge j = new Judge();
+        // 警報・注意報
+        if (wn == null || !freshWn) j.m("警報・注意報");
+        if (wn != null) {
+            List<String[]> cl = wn.codes.get(pl[2]);
+            if (cl == null) j.m("警報・注意報（" + pl[1] + "）");
+            else for (String[] c : cl) {
+                if (RED_CODES.contains(c[0])) j.r("警報：" + c[1]);
+                else if (YELLOW_CODES.contains(c[0])) j.y("注意報：" + c[1]);
+            }
+        }
+        // 予報文に「雪」（今日と明日）
+        if (fc == null || !freshFc) j.m("天気予報");
+        if (fc != null && fc.wtext.containsKey(pl[3])) {
+            String today = day(now), tomorrow = day(now + 86400_000L);
+            long[] tm = fc.wtimes.get(pl[3]); String[] tx = fc.wtext.get(pl[3]);
+            for (int k = 0; k < tx.length; k++) {
+                String d = day(tm[k]);
+                if ((d.equals(today) || d.equals(tomorrow)) && tx[k].contains("雪")) j.y("予報に雪：" + fmt("d日(E)", tm[k]) + " " + tx[k]);
+            }
+        }
+        // アメダス：気温・雨（観測が1時間以内）
+        if (t == null || t.tempTime == 0 || now - t.tempTime > 3600_000L) j.m("アメダス " + amedasName(pl[4]) + "（気温・雨）");
+        if (t != null) {
+            double[] hit = null;
+            for (double[] h : t.hourly) {
+                if (h[0] <= t.tempTime - 6 * 3600_000L || h[0] > t.tempTime) continue;   // 直近6時間
+                if (h[1] <= ICE_TEMP && h[2] >= ICE_PREC && (hit == null || h[0] > hit[0])) hit = h;
+            }
+            if (hit != null) j.y("凍結の目安：" + fmt("H時", (long) hit[0]) + " 気温" + numText(hit[1]) + "℃・降水" + numText(hit[2]) + "mm（" + amedasName(t.id) + "）");
+        }
+        // 雪（積雪計は毎正時だけ。2時間以内の観測を使う）
+        if (sn == null || !sn.hasSnow || now - sn.snowTime > 2 * 3600_000L) j.m("アメダス " + amedasName(pl[5]) + "（雪）");
+        if (sn != null && sn.hasSnow) {
+            if (num(sn.snow) >= 1) j.y("積雪 " + sn.snow + "cm（" + amedasName(sn.id) + "）");
+            if (num(sn.snow12h) >= 1) j.y("12時間降雪 " + sn.snow12h + "cm（" + amedasName(sn.id) + "）");
+        }
+        return j.done();
+    }
+    static String numText(double d) { return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d); }
+    // 御坂峠ルート：積地・卸地の判定と、ルート上の規制のうち一番重いもの
+    static Judge judgeRoute(Judge tsumi, Judge oroshi, Road rd, boolean freshRd, Jartic jt, boolean freshJt, long now) {
+        Judge j = new Judge();
+        for (String s : tsumi.red) j.r("積地：" + s);
+        for (String s : oroshi.red) j.r("卸地：" + s);
+        if (rd == null || !freshRd) j.m("道路規制（山梨県）");
+        if (rd != null) for (RoadItem ri : rd.list) {
+            if (ri.end > 0 && ri.end <= now) continue;                       // 終わった規制
+            if (ri.start > now) {                                             // これからの規制：24時間以内なら黄
+                if (ri.start - now <= 86400_000L) j.y("予定：" + fmt("d日 H時mm分", ri.start) + "から " + ri.rosen + "：" + ri.naiyou);
+                continue;
+            }
+            j.r((ri.snow ? "雪・凍結の規制：" : "規制：") + ri.rosen + "：" + ri.naiyou);
+        }
+        if (jt == null || !freshJt) j.m("道路交通情報（JARTIC）");
+        if (jt != null) for (String s : jt.items) j.r("JARTIC：" + s);
+        for (String s : tsumi.yellow) j.y("積地：" + s);
+        for (String s : oroshi.yellow) j.y("卸地：" + s);
+        for (String s : tsumi.missing) j.m("積地の" + s);
+        for (String s : oroshi.missing) j.m("卸地の" + s);
+        return j.done();
+    }
+    // 規制1件の今の状態（画面の一覧に付ける）
+    static String roadState(RoadItem ri, long now) {
+        if (ri.end > 0 && ri.end <= now) return "（終了予定を過ぎています）";
+        if (ri.start > now) return "（" + fmt("M月d日 H時mm分", ri.start) + "から）";
+        return "";
     }
 }
