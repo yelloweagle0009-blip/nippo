@@ -49,6 +49,14 @@ def expect_forecast(fc, area, temp_point):
         for td, w in zip(t0['timeDefines'], a['weathers']):
             d = datetime.datetime.fromisoformat(td).astimezone(JST)
             out.append(f'　{d.day}日({YOUBI[d.weekday()]})　' + w.replace('　', ' ').strip())
+    # 6時間ごとの降水確率（2つ目の timeSeries）
+    t1 = f['timeSeries'][1]
+    for a in t1['areas']:
+        if a['area']['code'] != area or 'pops' not in a: continue
+        ps = []
+        for td, p in zip(t1['timeDefines'], a['pops']):
+            d = datetime.datetime.fromisoformat(td).astimezone(JST); ps.append(f'{d.day}日 {d.hour}時〜 {p}%')
+        out.append('　降水確率：' + '／'.join(ps))
     if temp_point:
         t2 = f['timeSeries'][2]; days = {}
         for a in t2['areas']:
