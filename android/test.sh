@@ -37,6 +37,7 @@ fi
 adb exec-out screencap -p > out/shot2.png
 # ---- 待機アラームだけのアプリ（jp.nippo.taiki） ----
 adb install -r taiki-alarm.apk || exit 1
+adb logcat -G 16M   # 広告を読めたかのログ（taiki）が、ほかのログに押し流されて消えないように、ログの置き場を広げる
 adb shell pm grant jp.nippo.taiki android.permission.CAMERA
 adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity
 sleep 25
@@ -59,7 +60,7 @@ else
   done
   adb exec-out screencap -p > out/shot-taiki-ad.png
   echo "待機アラームの広告：$AD"
-  [ "$AD" = yes ] || { echo "待機アラームの広告が出ていない。アプリのログ："; adb logcat -d -s taiki:I | tail -20; adb logcat -d | grep -i -E "Ads|admob|consent|ump" | tail -40; TRC=12; }
+  [ "$AD" = yes ] || { echo "待機アラームの広告が出ていない。アプリのログ："; adb logcat -d -s taiki:I | tail -20; adb logcat -d | grep -E "Ads:|AdMob|Consent|UserMessagingPlatform" | tail -40; TRC=12; }
   if [ $TRC -eq 0 ]; then
     adb shell cmd connectivity airplane-mode enable
     adb shell svc wifi disable

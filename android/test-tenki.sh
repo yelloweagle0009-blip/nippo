@@ -12,7 +12,7 @@ grab(){  # 試験の側で、アプリと同じデータを読む（$1 = 置き�
   curl -sS -A "$UA" -o $d/wn.json https://www.jma.go.jp/bosai/warning/data/r8/190000.json
   curl -sS -A "$UA" -o $d/rd.json https://www.pref.yamanashi.jp/dourokisei/kisei_data.json
   curl -sS -A "$UA" -o $d/latest_time.txt https://www.jma.go.jp/bosai/amedas/data/latest_time.txt
-  curl -sS -A "$UA" -o $d/jt_target.json https://www.jartic.or.jp/d/traffic_info/r1/target.json
+  curl -sS -A "$UA" -o $d/jt_target.json "https://www.jartic.or.jp/d/traffic_info/r1/target.json?_=$(date +%s%3N)"
   T=$(python3 -c "import json;print(json.load(open('$d/jt_target.json'))['target'])")
   curl -sS -A "$UA" -o $d/jt_offer.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/offer.json
   curl -sS -A "$UA" -o $d/jt_r19.json https://www.jartic.or.jp/d/traffic_info/r1/$T/d/301/R19.json
