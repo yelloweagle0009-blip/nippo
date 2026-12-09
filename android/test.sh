@@ -50,6 +50,16 @@ else
   node android/test-taiki.js > out/test-taiki.txt 2>&1; TRC=$?
   cat out/test-taiki.txt
   grep -q '^PASS' out/test-taiki.txt || TRC=9
+  # 広告（AdMob の試し用バナー）が画面の下に出ているか：広告の中の画面（googleads・doubleclick など）が開いているかを最大40秒見る
+  AD=no
+  for i in $(seq 1 20); do
+    curl -s http://127.0.0.1:9223/json > out/taiki-targets.json
+    grep -q -E 'googleads|doubleclick|googlesyndication|gstatic.com/admob' out/taiki-targets.json && { AD=yes; break; }
+    sleep 2
+  done
+  adb exec-out screencap -p > out/shot-taiki-ad.png
+  echo "待機アラームの広告：$AD"
+  [ "$AD" = yes ] || { echo "待機アラームの広告が出ていない。開いている画面："; cat out/taiki-targets.json | head -c 2000; TRC=12; }
   if [ $TRC -eq 0 ]; then
     adb shell cmd connectivity airplane-mode enable
     adb shell svc wifi disable
