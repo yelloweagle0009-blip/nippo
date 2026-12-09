@@ -18,6 +18,10 @@ PLACES = [('実家', '韮崎市', '1920700', '190010', '49086', '49142'), ('自�
           ('積地', '笛吹市', '1921100', '190010', '49142', '49142'), ('卸地', '富士河口湖町', '1943000', '190020', '49251', '49251')]
 NAME = {'49086': '韮崎', '49142': '甲府', '49251': '河口湖'}
 AREA = {'190010': '中・西部', '190020': '東部・富士五湖'}
+# 大型トラックの正式な運行ルート（2026-12-09 ハジメさんの Google マップの画面）の道の名前と、ルートが通る範囲
+ROUTE_WORDS = ['137号', '１３７号', '139号', '１３９号', '707号', '７０７号', '305号', '３０５号', '富士パノラマライン', '横町バイパス', '御坂みち', '圭林', '河口湖大橋']
+def route_name(s): return any(w in s for w in ROUTE_WORDS)
+def route_area(lat, lng): return 35.46 <= lat <= 35.66 and 138.60 <= lng <= 138.80
 
 def when(t):  # アプリの「8日 5時00分」の書き方
     t = t.astimezone(JST); return f'{t.day}日 {t.hour}時{t.minute:02d}分'
@@ -87,32 +91,27 @@ def expect_road(rd):
     out = [f'道路規制（山梨県）　{when(upd)} 更新']
     hits = []
     for x in rd[1:]:
-        r137 = '【137号】' in x['rosen'] or x['rosen'].startswith('137号')
         snow = any(w in x.get('genin', '') + x.get('naiyou', '') for w in ['雪', '凍結', '積雪', 'チェーン', 'スタッドレス'])
         try: lat, lng = float(x['lat']), float(x['lng'])
         except Exception: lat = lng = float('nan')
-        near = 35.45 <= lat <= 35.70 and 138.55 <= lng <= 138.85
-        if r137 or (snow and near): hits.append(f"　・{x['rosen']}：{x['naiyou']}")
+        area = route_area(lat, lng)
+        if (route_name(x['rosen']) and area) or (snow and area): hits.append(f"　・{x['rosen']}：{x['naiyou']}")
     if hits: out += hits
-    else: out.append(f'　国道137号と、ルート周辺の雪・凍結の規制：なし（県の規制 全{len(rd) - 1}件のうち）')
+    else: out.append(f'　正式ルート上の規制と、ルート周辺の雪・凍結の規制：なし（県の規制 全{len(rd) - 1}件のうち）')
     return out
 
 def expect_jartic(offer, js):
     D = offer['D']; t = datetime.datetime(D[0], D[1], D[2], D[3], D[4], tzinfo=JST)
     out = [f'道路交通情報（JARTIC・山梨県の一般道）　{when(t)} 現在']
-    items, winter, total = [], 0, 0
+    items, total = [], 0
     for f in js['features']:
         p = f['properties']; rd = p.get('rd', ''); road = p.get('r', '')
         if not rd: continue
         total += 1
-        r137 = '１３７号' in road or '137号' in road
-        near = any(35.45 <= pt[1] <= 35.75 and 138.40 <= pt[0] <= 138.85 for pt in (p.get('p') or []) if pt)
-        if not (r137 or near): continue
-        s = f"{road.replace('　', ' ')}：{rd}（{p.get('c', '')}・{p.get('d', '')}）{p.get('i', '')}"
-        if rd == '冬期閉鎖' and not r137: winter += 1
-        else: items.append('　・' + s)
-    out += items if items else [f'　国道137号と、ルートの周りの規制：なし（山梨県の規制 全{total}件のうち）']
-    if winter: out.append(f'　（ルートの周りの冬期閉鎖 {winter}件は省略）')
+        area = any(route_area(pt[1], pt[0]) for pt in (p.get('p') or []) if pt)
+        if not (route_name(road) and area): continue
+        items.append(f"　・{road.replace('　', ' ')}：{rd}（{p.get('c', '')}・{p.get('d', '')}）{p.get('i', '')}")
+    out += items if items else [f'　正式ルート上の規制：なし（山梨県の規制 全{total}件のうち）']
     return out
 
 ok = True
