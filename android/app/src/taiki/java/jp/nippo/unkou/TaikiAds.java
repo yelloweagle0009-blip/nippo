@@ -51,6 +51,11 @@ public final class TaikiAds {
         int widthDp = Math.round(a.getResources().getDisplayMetrics().widthPixels / a.getResources().getDisplayMetrics().density);
         v.setAdSize(AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(a, widthDp));
         box.addView(v);
+        // 読み込めたか・読めなかった理由をログに出す（試験で広告が出たかを確かめるため）
+        v.setAdListener(new com.google.android.gms.ads.AdListener() {
+            @Override public void onAdLoaded() { android.util.Log.i("taiki", "広告：読み込めた"); }
+            @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e) { android.util.Log.w("taiki", "広告：読めなかった code=" + e.getCode() + " " + e.getMessage()); }
+        });
         v.loadAd(new AdRequest.Builder().build());
     }
 }
