@@ -29,11 +29,12 @@ public class RadarView extends View {
         halo.setTypeface(Typeface.DEFAULT_BOLD); halo.setColor(0xFFFFFFFF); halo.setStyle(Paint.Style.STROKE);
     }
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
+    static final float LEGEND = 30;   // 凡例の帯の高さ（dp）
 
     @Override protected void onMeasure(int w, int h) {
         int W = MeasureSpec.getSize(w);
         double gw = Radar.px(view.e, view.z) - Radar.px(view.w, view.z), gh = Radar.py(view.s, view.z) - Radar.py(view.n, view.z);
-        setMeasuredDimension(W, (int) (W * gh / gw));
+        setMeasuredDimension(W, (int) (W * gh / gw + dp(LEGEND)));   // 地図の下に凡例の帯
     }
 
     // 今の表示に要る画像の URL（下の地図と、雨雲または雪）
@@ -52,8 +53,9 @@ public class RadarView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        int W = getWidth(), H = getHeight();
+        int W = getWidth(), H = (int) (getHeight() - dp(LEGEND));   // H は地図の高さ（その下が凡例）
         c.drawColor(0xFFEDEBF0);
+        c.save(); c.clipRect(0, 0, W, H);
         boolean missing = false;
         // 下の地図
         int z = view.z;
@@ -89,21 +91,25 @@ public class RadarView extends View {
             float tw = txt.measureText(m[0]); float tx = X + dp(8); if (tx + tw > W - dp(4)) tx = X - dp(8) - tw;
             c.drawText(m[0], tx, Y + dp(5), halo); c.drawText(m[0], tx, Y + dp(5), txt);
         }
-        // 凡例（右下）
-        int[] rgb = snow ? Radar.SNOW_RGB : Radar.RAIN_RGB; String[] cat = snow ? Radar.SNOW_CAT : Radar.RAIN_CAT;
-        float bw = dp(14), bh = dp(13), lx = W - dp(70), ly = H - dp(8) - bh * rgb.length - dp(18);
-        p.setColor(0xE6FFFFFF); c.drawRoundRect(new RectF(lx - dp(6), ly - dp(4), W - dp(4), H - dp(4)), dp(6), dp(6), p);
-        txt.setTextSize(dp(10));
-        c.drawText(snow ? "積雪 cm" : "雨 mm/h", lx, ly + dp(10), txt);
-        for (int i = rgb.length - 1, r = 0; i >= 0; i--, r++) {
-            float top = ly + dp(16) + r * bh;
-            p.setColor(0xFF000000 | rgb[i]); c.drawRect(lx, top, lx + bw, top + bh - dp(1), p);
-            c.drawText(cat[i], lx + bw + dp(4), top + bh - dp(3), txt);
-        }
         // 出典（左下）
         txt.setTextSize(dp(10)); halo.setTextSize(dp(10)); halo.setStrokeWidth(dp(3));
         String src = "出典：気象庁・地理院タイル（加工して表示）";
         c.drawText(src, dp(6), H - dp(6), halo); c.drawText(src, dp(6), H - dp(6), txt);
+        c.restore();
+        // 凡例（地図の下の帯。弱い→強いの順に左から）
+        int[] rgb = snow ? Radar.SNOW_RGB : Radar.RAIN_RGB; String[] cat = snow ? Radar.SNOW_CAT : Radar.RAIN_CAT;
+        float top = H, bw = (float) W / rgb.length;
+        txt.setTextSize(dp(11));
+        for (int i = 0; i < rgb.length; i++) {
+            p.setAlpha(255); p.setStyle(Paint.Style.FILL); p.setColor(0xFF000000 | rgb[i]);
+            c.drawRect(i * bw, top, (i + 1) * bw, top + dp(LEGEND), p);
+            int r = (rgb[i] >> 16) & 255, g = (rgb[i] >> 8) & 255, b = rgb[i] & 255;
+            boolean dark = r * 0.299 + g * 0.587 + b * 0.114 < 150;
+            txt.setColor(dark ? 0xFFFFFFFF : 0xFF1A1A1A);
+            String t = cat[i];
+            c.drawText(t, i * bw + (bw - txt.measureText(t)) / 2, top + dp(LEGEND) / 2 + dp(4), txt);
+        }
+        txt.setColor(0xFF1A1A1A);
         if (missing && onNeed != null) onNeed.run();
     }
 }

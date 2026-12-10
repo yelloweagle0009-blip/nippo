@@ -42,10 +42,12 @@ public class Radar {
     // 色と区分（弱い順）。雨は mm/h、雪は cm
     static final int[] RAIN_RGB = {0xF2F2FF, 0xA0D2FF, 0x218CFF, 0x0041FF, 0xFAF500, 0xFF9900, 0xFF2800, 0xB40068};
     static final String[] RAIN_CAT = {"1未満", "1〜5", "5〜10", "10〜20", "20〜30", "30〜50", "50〜80", "80以上"};
+    static final String[] RAIN_LABEL = {"1mm未満", "1〜5mm", "5〜10mm", "10〜20mm", "20〜30mm", "30〜50mm", "50〜80mm", "80mm以上"};
     // 雨の強さの言葉（気象庁「雨の強さと降り方」 https://www.jma.go.jp/jma/kishou/know/yougo_hp/amehyo.html 。10mm未満は言葉の決まりが無いので数字だけ）
     static final String[] RAIN_WORD = {"", "", "", "やや強い雨", "強い雨", "激しい雨", "非常に激しい雨", "猛烈な雨"};
     static final int[] SNOW_RGB = {0xA0D2FF, 0x218CFF, 0x0041FF, 0xFAF500, 0xFF9900, 0xFF2800, 0xB40068};
     static final String[] SNOW_CAT = {"5以下", "5〜20", "20〜50", "50〜100", "100〜150", "150〜200", "200以上"};
+    static final String[] SNOW_LABEL = {"5cm以下", "5〜20cm", "20〜50cm", "50〜100cm", "100〜150cm", "150〜200cm", "200cm以上"};
 
     // 地図に出す目印（緯度経度は小数2桁＝約1kmに丸めた目安。家の場所は入れない）。峠と河口湖大橋は Google マップの地点
     static final String[][] MARKS = {

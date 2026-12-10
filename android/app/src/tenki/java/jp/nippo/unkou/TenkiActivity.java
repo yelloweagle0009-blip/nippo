@@ -486,8 +486,8 @@ public class TenkiActivity extends Activity {
         if (f == null) return "まだ読めていません";
         return Tenki.fmt("d日 H時mm分", f.ms) + (showSnow ? (f.future ? "の予想" : "の解析") : (f.future ? "の予報" : "の実況"));
     }
-    String rainText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.RAIN_CAT[c] + "mm" + (Radar.RAIN_WORD[c].isEmpty() ? "" : "（" + Radar.RAIN_WORD[c] + "）"); }
-    String snowText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.SNOW_CAT[c] + "cm"; }
+    String rainText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.RAIN_LABEL[c] + (Radar.RAIN_WORD[c].isEmpty() ? "" : "（" + Radar.RAIN_WORD[c] + "）"); }
+    String snowText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.SNOW_LABEL[c]; }
 
     // 雨雲（または積雪）のカード。big=true は大きい画面（時間を動かせる）
     View radarCard(boolean big) {
@@ -506,6 +506,7 @@ public class TenkiActivity extends Activity {
         RadarView r = newRadar(big ? radarView : Radar.FULL);
         card.addView(r, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout below = new LinearLayout(this); below.setOrientation(LinearLayout.VERTICAL); below.setPadding(dp(14), dp(8), dp(14), dp(12));
+        below.addView(text(showSnow ? "色の意味：積雪の深さ（cm）" : "色の意味：1時間に降る雨の量（mm）", 12, QUIET, false));
         if (big) {
             // 時間を動かす
             java.util.List<Radar.Frame> fs = showSnow ? snowF : rainF;
@@ -543,8 +544,8 @@ public class TenkiActivity extends Activity {
                 String now = showSnow ? snowText(v[0]) : rainText(v[0]), mx = showSnow ? snowText(v[1]) : rainText(v[1]);
                 boolean up = v[1] > v[0];
                 LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-                row.addView(text(m, 15, INK, true), new LinearLayout.LayoutParams(dp(86), -2));
-                row.addView(text(now + (up ? "　→ " + mx + "（" + Tenki.fmt("H時mm分", ra.get(m)) + "）" : ""), 15, v[1] >= 3 ? LV_COLOR[Tenki.RED] : INK, up), new LinearLayout.LayoutParams(0, -2, 1));
+                row.addView(text(m, 15, INK, true), new LinearLayout.LayoutParams(dp(92), -2));
+                row.addView(text("今 " + now + (up ? "\n→ " + Tenki.fmt("H:mm", ra.get(m)) + " " + mx : ""), 15, v[1] >= 3 ? LV_COLOR[Tenki.RED] : INK, up), new LinearLayout.LayoutParams(0, -2, 1));
                 below.addView(row, gap(3));
             }
         }
