@@ -107,7 +107,9 @@ public class RadarView extends View {
             boolean dark = r * 0.299 + g * 0.587 + b * 0.114 < 150;
             txt.setColor(dark ? 0xFFFFFFFF : 0xFF1A1A1A);
             String t = cat[i];
-            c.drawText(t, i * bw + (bw - txt.measureText(t)) / 2, top + dp(LEGEND) / 2 + dp(4), txt);
+            float ts = dp(11); txt.setTextSize(ts);
+            while (txt.measureText(t) > bw - dp(3) && ts > dp(7)) { ts -= dp(0.5f); txt.setTextSize(ts); }   // 枠に収まるまで字を小さく
+            c.drawText(t, i * bw + (bw - txt.measureText(t)) / 2, top + dp(LEGEND) / 2 + ts / 3, txt);
         }
         txt.setColor(0xFF1A1A1A);
         if (missing && onNeed != null) onNeed.run();
