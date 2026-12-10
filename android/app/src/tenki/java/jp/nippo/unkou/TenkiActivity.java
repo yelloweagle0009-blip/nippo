@@ -5,9 +5,12 @@ package jp.nippo.unkou;
 //  ②③詳しい画面：カードを押すと、予報・警報・アメダス・道路規制をデータの時刻つきで出す（戻るボタンで①へ）
 //  ・開いたとき、まずアプリの中に保存した前回の値を出し、それから読み直しの時期が来たものだけ読み直す
 //  ・読み直す間隔：天気予報 30分、警報・注意報 10分、アメダス 10分、道路規制 10分、JARTIC 10分（これより頻繁に読まない）
-//  ・位置情報（GPS）は使わない。通知は出さない
+//  ④雨雲レーダー・積雪：気象庁の地図の画像に正式ルートの目印を重ねる（一覧に小さく、押すと大きく・時間を動かせる）
+//  ⑤設定：朝の知らせ（最初は切）、X を開くボタン、読み直すボタン
+//  ・位置情報（GPS）は使わない。通知は設定で入れたときだけ
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -47,8 +50,6 @@ import java.util.concurrent.Executors;
 
 public class TenkiActivity extends Activity {
     static final String TAG = "tenki";
-    static final String[] SRC = {"fc", "wn", "am", "rd", "jt"};
-    static final int[] EVERY_MIN = {30, 10, 10, 10, 10};
     // 色（赤・黄・緑・灰は判定にだけ使う。ほかは会社の紫）
     static final int[] LV_COLOR = {0xFF8A8A8A, 0xFF2E7D32, 0xFFF2B705, 0xFFD32F2F};
     static final int[] LV_TEXT = {0xFFFFFFFF, 0xFFFFFFFF, 0xFF2B2100, 0xFFFFFFFF};
@@ -62,19 +63,25 @@ public class TenkiActivity extends Activity {
     final Handler h = new Handler(Looper.getMainLooper());
     final ExecutorService ex = Executors.newSingleThreadExecutor();
     boolean visible;
-    // 試験用：読み先をわざと失敗させる（例 "fc,wn,am,rd,jt"）。データが読めないときに「緑」ではなく「灰」になるかを試すため（指示書の第2段階の確かめ方）
-    String testFail = "";
+    TenkiData td;
 
     int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        p = getSharedPreferences("tenki", MODE_PRIVATE);
+        td = new TenkiData(this); p = td.p;
         if (getIntent() != null) {
-            String f = getIntent().getStringExtra("test_fail"); if (f != null) testFail = f;
-            detail = getIntent().getStringExtra("open");   // 試験で詳しい画面を開くため（"route" か地点の名前）
+            // 試験用：読み先をわざと失敗させる（データが読めないときに「緑」ではなく「灰」になるかを試すため。指示書の第2段階の確かめ方）
+            String f = getIntent().getStringExtra("test_fail"); if (f != null) td.testFail = f;
+            detail = getIntent().getStringExtra("open");   // 試験で詳しい画面を開くため（"route"・"radar"・"settings" か地点の名前）
+            if ("snow".equals(getIntent().getStringExtra("layer"))) showSnow = true;
+            if ("route".equals(getIntent().getStringExtra("view"))) radarView = Radar.ROUTE;
         }
+        // 試験用：朝の知らせを入れて時刻を決める（分で渡す。例 390＝6:30）
+        if (getIntent() != null && getIntent().hasExtra("test_morning_min"))
+            p.edit().putBoolean("morning_on", true).putInt("morning_min", getIntent().getIntExtra("test_morning_min", 390)).apply();
+        Morning.schedule(this);
         sv = new ScrollView(this); sv.setBackgroundColor(BG);
         box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(14), dp(14), dp(14), dp(40));
@@ -83,130 +90,34 @@ public class TenkiActivity extends Activity {
             v.setPadding(dp(14), dp(14) + s.top, dp(14), dp(40) + s.bottom); return ins; });
     }
 
-    @Override protected void onResume() { super.onResume(); visible = true; render(); tick.run(); }
+    @Override protected void onResume() {
+        super.onResume(); visible = true; render(); tick.run();
+        Intent it = getIntent();
+        // 試験用：朝の知らせを今すぐ出す／小窓の中身を作って文字をログに出す
+        if (it != null && it.getBooleanExtra("test_notify", false)) { it.removeExtra("test_notify"); ex.execute(() -> Log.i(TAG, "知らせの試験：" + Morning.run(this, true))); }
+        if (it != null && it.hasExtra("test_x")) { int k = it.getIntExtra("test_x", 0); it.removeExtra("test_x"); openX(X_LINKS[k]); }
+        if (it != null && it.getBooleanExtra("test_widget", false)) { it.removeExtra("test_widget"); ex.execute(() -> { TenkiData.Data d = td.loadAll(); h.post(() -> logWidget(d)); }); }
+    }
+    void logWidget(TenkiData.Data d) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        View v = TenkiWidget.build(this, d).apply(this, f);
+        StringBuilder sb = new StringBuilder();
+        for (int id : new int[]{R.id.w_title, R.id.w_word, R.id.w_reason, R.id.w_time}) sb.append(((TextView) v.findViewById(id)).getText()).append("|");
+        Log.i(TAG, "小窓|" + sb);
+    }
     @Override protected void onPause() { super.onPause(); visible = false; h.removeCallbacks(tick); }
     @Override public void onBackPressed() { if (detail != null) { detail = null; render(); sv.scrollTo(0, 0); } else super.onBackPressed(); }
 
     final Runnable tick = new Runnable() { public void run() {
         h.removeCallbacks(this);
-        ex.execute(() -> { boolean changed = refreshDue(); h.post(() -> { if (changed) render(); }); });
+        ex.execute(() -> { boolean changed = td.refreshDue(false); h.post(() -> { if (changed) render(); }); });
+        loadRadar(false);
         if (visible) h.postDelayed(this, 60_000);
     }};
-
-    // ===== 読む・保存する =====
-    File file(String key) { return new File(getFilesDir(), key + ".json"); }
-    String load(String key) {
-        try (InputStream in = new FileInputStream(file(key))) { return readAll(in); } catch (Exception e) { return null; }
-    }
-    void save(String key, String s) {
-        try (FileOutputStream o = new FileOutputStream(file(key))) { o.write(s.getBytes(StandardCharsets.UTF_8)); } catch (Exception ignored) {}
-    }
-    static String readAll(InputStream in) throws Exception {
-        ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[16384]; int n;
-        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
-        return b.toString("UTF-8");
-    }
-    static String get(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(15000); c.setReadTimeout(20000);
-        try {
-            int code = c.getResponseCode();
-            if (code != 200) throw new Exception("HTTP " + code + " " + url);
-            try (InputStream in = c.getInputStream()) { return readAll(in); }
-        } finally { c.disconnect(); }
-    }
-
-    boolean refreshDue() {
-        boolean changed = false;
-        long now = System.currentTimeMillis();
-        for (int i = 0; i < SRC.length; i++) {
-            String k = SRC[i];
-            long last = p.getLong("try_" + k, 0);
-            if (now - last < EVERY_MIN[i] * 60_000L) continue;
-            p.edit().putLong("try_" + k, now).apply();
-            try {
-                String s = fetch(k);
-                save(k, s);
-                p.edit().putLong("ok_" + k, now).putBoolean("fail_" + k, false).apply();
-                Log.i(TAG, "読んだ " + k);
-            } catch (Exception e) {
-                p.edit().putBoolean("fail_" + k, true).apply();
-                Log.w(TAG, "読めなかった " + k + "：" + e);
-            }
-            changed = true;
-        }
-        return changed;
-    }
-    String fetch(String k) throws Exception {
-        if (java.util.Arrays.asList(testFail.split(",")).contains(k)) throw new Exception("試験のためわざと失敗");
-        switch (k) {
-            case "fc": { String s = get(Tenki.FORECAST); Tenki.forecast(s); return s; }
-            case "wn": { String s = get(Tenki.WARNING); Tenki.warning(s); return s; }
-            case "rd": { String s = get(Tenki.ROAD); Tenki.road(s); return s; }
-            case "jt": {
-                // JARTIC の画面と同じく、時刻を付けて読む（付けないと、途中の置き場に残った古い版が返ることがある。2026-12-09 の試験で5分古い版が返った）
-                String t = new JSONObject(get(Tenki.JARTIC_TARGET + "?_=" + System.currentTimeMillis())).getString("target");
-                String offer = get(String.format(Tenki.JARTIC_OFFER, t)), body = get(String.format(Tenki.JARTIC_R19, t));
-                Log.i(TAG, "JARTIC の版 " + t);
-                Tenki.jartic(offer, body);
-                JSONObject o = new JSONObject(); o.put("target", t); o.put("offer", offer); o.put("r19", body);
-                return o.toString();
-            }
-            case "am": {
-                String t = get(Tenki.AMEDAS_TIME).trim();
-                long latest = Tenki.iso(t);
-                if (latest == 0) throw new Exception("アメダスの最新時刻が読めない：" + t);
-                JSONObject o = new JSONObject(); o.put("latest", t);
-                for (String id : Tenki.AMEDAS_IDS) {
-                    String[] f = Tenki.amedasFile(latest);
-                    String s = get(String.format(Tenki.AMEDAS_POINT, id, f[0], f[1]));
-                    Tenki.amedas(id, s);
-                    o.put(id, s);
-                    // 凍結の目安（直近6時間）のため、1つ前と2つ前の3時間区切りのファイルも読む
-                    JSONArray prev = new JSONArray();
-                    for (int back = 1; back <= 2; back++) { String[] g = Tenki.amedasFile(latest, back); prev.put(get(String.format(Tenki.AMEDAS_POINT, id, g[0], g[1]))); }
-                    o.put(id + "_prev", prev);
-                }
-                return o.toString();
-            }
-        }
-        throw new Exception("知らない読み先 " + k);
-    }
-
-    // ===== 読み込んだデータをまとめる =====
-    static class Data {
-        Tenki.Forecast fc; Tenki.Warn wn; Tenki.Road rd; Tenki.Jartic jt;
-        Map<String, Tenki.Obs> obs = new java.util.HashMap<>();
-        String err = "";
-        long now;
-        boolean fFc, fWn, fRd, fJt;
-        Map<String, Tenki.Judge> place = new LinkedHashMap<>();
-        Tenki.Judge route;
-    }
-    boolean fresh(String k, long now, long maxMs) { long ok = p.getLong("ok_" + k, 0); return ok > 0 && now - ok <= maxMs; }
-
-    Data loadAll() {
-        Data d = new Data();
-        d.now = System.currentTimeMillis();
-        try { String s = load("fc"); if (s != null) d.fc = Tenki.forecast(s); } catch (Exception e) { d.err += "天気予報の読み取りに失敗：" + e + "\n"; }
-        try { String s = load("wn"); if (s != null) d.wn = Tenki.warning(s); } catch (Exception e) { d.err += "警報・注意報の読み取りに失敗：" + e + "\n"; }
-        try { String s = load("rd"); if (s != null) d.rd = Tenki.road(s); } catch (Exception e) { d.err += "道路規制の読み取りに失敗：" + e + "\n"; }
-        try { String s = load("jt"); if (s != null) { JSONObject o = new JSONObject(s); d.jt = Tenki.jartic(o.getString("offer"), o.getString("r19")); } } catch (Exception e) { d.err += "道路交通情報（JARTIC）の読み取りに失敗：" + e + "\n"; }
-        try { String s = load("am"); if (s != null) { JSONObject o = new JSONObject(s);
-            for (String id : Tenki.AMEDAS_IDS) if (o.has(id)) {
-                Tenki.Obs ob = Tenki.amedas(id, o.getString(id));
-                JSONArray prev = o.optJSONArray(id + "_prev");
-                if (prev != null) for (int i = 0; i < prev.length(); i++) Tenki.addHourly(ob, new JSONObject(prev.getString(i)));
-                d.obs.put(id, ob);
-            } } }
-        catch (Exception e) { d.err += "アメダスの読み取りに失敗：" + e + "\n"; }
-        // 予報・警報は6時間、道路規制・JARTIC は1時間、アプリが読めていなければ「取れていない」（データ自体の時刻は、変化が無いと古いままのことがあるので使わない）
-        d.fFc = fresh("fc", d.now, 6 * 3600_000L); d.fWn = fresh("wn", d.now, 6 * 3600_000L);
-        d.fRd = fresh("rd", d.now, 3600_000L); d.fJt = fresh("jt", d.now, 3600_000L);
-        for (String[] pl : Tenki.PLACES)
-            d.place.put(pl[0], Tenki.judgePlace(pl, d.fc, d.fFc, d.wn, d.fWn, d.obs.get(pl[4]), d.obs.get(pl[5]), d.now));
-        d.route = Tenki.judgeRoute(d.place.get("積地"), d.place.get("卸地"), d.rd, d.fRd, d.jt, d.fJt, d.now);
-        return d;
+    void reload() {
+        Log.i(TAG, "読み直すボタン");
+        ex.execute(() -> { td.refreshDue(true); h.post(this::render); });
+        loadRadar(true);
     }
 
     // ===== 画面 =====
@@ -216,7 +127,7 @@ public class TenkiActivity extends Activity {
     }
 
     void render() {
-        Data d = loadAll();
+        TenkiData.Data d = td.loadAll();
         // 試験のため、全部の詳しい文字と判定をログに出す（画面に出すのは一覧か、押した所の詳しい画面）
         String full = fullText(d);
         for (String line : full.split("\n")) Log.i(TAG, "画面|" + line);
@@ -226,8 +137,12 @@ public class TenkiActivity extends Activity {
             Log.i(TAG, "判定|" + e.getKey() + "|" + Tenki.LEVEL_NAME[e.getValue().level] + "|" + String.join("；", e.getValue().reasons()));
         Log.i(TAG, "画面おわり");
 
-        box.removeAllViews();
-        if (detail == null) list(d); else detailScreen(d, detail);
+        TenkiWidget.updateAll(this, d);
+        box.removeAllViews(); radarViews.clear();
+        if (detail == null) list(d);
+        else if ("radar".equals(detail)) radarScreen();
+        else if ("settings".equals(detail)) settingsScreen();
+        else detailScreen(d, detail);
     }
 
     TextView text(CharSequence s, float sp, int color, boolean bold) {
@@ -240,9 +155,17 @@ public class TenkiActivity extends Activity {
     LinearLayout.LayoutParams gap(int top) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(top); return lp; }
 
     // ① 一覧
-    void list(Data d) {
-        box.addView(text("出発前の天気", 24, PURPLE, true));
-        box.addView(text(Tenki.fmt("M月d日(E) H時mm分", d.now) + " 現在", 15, QUIET, false));
+    void list(TenkiData.Data d) {
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout tt = new LinearLayout(this); tt.setOrientation(LinearLayout.VERTICAL);
+        tt.addView(text("出発前の天気", 24, PURPLE, true));
+        long last = td.lastOk();
+        tt.addView(text(Tenki.fmt("M月d日(E) H時mm分", d.now) + " 現在" + (last > 0 ? "\n最後に読んだ " + Tenki.fmt("H時mm分", last) : ""), 13, QUIET, false));
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(button("読み直す", v -> reload()));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.leftMargin = dp(6);
+        top.addView(button("設定", v -> open("settings")), sp);
+        box.addView(top);
         if (!d.err.isEmpty()) box.addView(text(d.err.trim(), 14, LV_COLOR[Tenki.RED], false));
 
         // 御坂峠ルート（大きく）
@@ -266,9 +189,25 @@ public class TenkiActivity extends Activity {
         card.setOnClickListener(v -> open("route"));
         box.addView(card, gap(14));
 
+        // 雨雲レーダー（小さく。押すと大きい画面）
+        box.addView(radarCard(false), gap(10));
+
         // 8か所（積地・卸地を先に、次にふだん寄る所）
         String[] order = {"積地", "卸地", "KFKマシンセンター", "国母パナソニック", "車庫", "会社", "自宅", "実家"};
         for (String name : order) for (String[] pl : Tenki.PLACES) if (pl[0].equals(name)) box.addView(placeCard(d, pl), gap(10));
+
+        // X（旧ツイッター）で今の様子を見る
+        LinearLayout xb = new LinearLayout(this); xb.setOrientation(LinearLayout.VERTICAL);
+        xb.setBackground(round(0xFFFFFFFF, 14)); xb.setPadding(dp(14), dp(10), dp(14), dp(12));
+        xb.addView(text("X（旧ツイッター）で今の様子を見る", 16, PURPLE, true));
+        LinearLayout row = null;
+        for (int i = 0; i < X_LINKS.length; i++) {
+            if (i % 2 == 0) { row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); xb.addView(row, gap(6)); }
+            final String[] x = X_LINKS[i];
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1); if (i % 2 == 1) bp.leftMargin = dp(6);
+            row.addView(button(x[0], v -> openX(x)), bp);
+        }
+        box.addView(xb, gap(12));
 
         box.addView(lp(text("●の色：赤＝規制・警報あり　黄＝雪や凍結に注意　緑＝特になし　灰＝データが取れていない\n凍結の目安（気温1℃以下で1時間に0.5mm以上の降水）は、このアプリのために決めた数字で、気象庁の基準ではありません。\n運転してよいかはアプリでは決めません。", 13, QUIET, false), 16));
         box.addView(lp(text(sources(d), 12, QUIET, false), 10));
@@ -291,7 +230,7 @@ public class TenkiActivity extends Activity {
     }
     static final String[] BLOCK = {"6〜12時", "12〜18時", "18〜24時"};
     // 降水確率を3つの箱で出す。峠を通る 12〜18時 の箱を紫の枠で目立たせる
-    View popStrip(Data d, String area, String label) {
+    View popStrip(TenkiData.Data d, String area, String label) {
         LinearLayout all = new LinearLayout(this); all.setOrientation(LinearLayout.VERTICAL);
         long day = targetDay(d.now);
         all.addView(text(Tenki.fmt("d日(E)", day) + "の降水確率（" + label + "）", 14, QUIET, true));
@@ -323,7 +262,7 @@ public class TenkiActivity extends Activity {
         }
     }
 
-    View placeCard(Data d, String[] pl) {
+    View placeCard(TenkiData.Data d, String[] pl) {
         Tenki.Judge j = d.place.get(pl[0]);
         LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         row.setBackground(round(0xFFFFFFFF, 14)); row.setElevation(dp(2)); row.setClipToOutline(true);
@@ -372,7 +311,7 @@ public class TenkiActivity extends Activity {
     void open(String what) { detail = what; Log.i(TAG, "開いた " + what); render(); sv.scrollTo(0, 0); }
 
     // ②③ 詳しい画面
-    void detailScreen(Data d, String what) {
+    void detailScreen(TenkiData.Data d, String what) {
         TextView back = text("‹ 一覧へ戻る", 17, PURPLE, true); back.setPadding(0, dp(4), 0, dp(10));
         back.setOnClickListener(v -> onBackPressed());
         box.addView(back);
@@ -423,7 +362,7 @@ public class TenkiActivity extends Activity {
         }
         return all;
     }
-    String sources(Data d) {
+    String sources(TenkiData.Data d) {
         StringBuilder s = new StringBuilder("データの時刻：");
         s.append("予報 ").append(d.fc == null ? "?" : when(d.fc.report) + "発表");
         s.append("／警報 ").append(d.wn == null ? "?" : when(d.wn.report) + "発表");
@@ -433,8 +372,253 @@ public class TenkiActivity extends Activity {
         return s.toString();
     }
 
+    // ===== ボタン =====
+    TextView button(String label, View.OnClickListener l) {
+        TextView b = text(label, 15, PURPLE, true);
+        GradientDrawable g = round(0xFFFFFFFF, 18); g.setStroke(dp(1.5f), PURPLE); b.setBackground(g);
+        b.setGravity(Gravity.CENTER); b.setPadding(dp(12), dp(8), dp(12), dp(8)); b.setMinHeight(dp(44));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    // ===== X（旧ツイッター）：検索は「最新」の並び（f=live）。指示書のデータ源2のとおり =====
+    static final String[][] X_LINKS = {
+            {"御坂峠の今", "search", "御坂峠 OR 御坂トンネル OR 国道137号"}, {"河口湖の雪", "search", "河口湖 雪"},
+            {"山梨県防災", "user", "bousaiyamanashi"}, {"甲府河川国道事務所", "user", "mlit_kofu"}, {"道路交通情報センター", "user", "jartic"}};
+    static String xUrl(String[] x) {
+        try { return "search".equals(x[1]) ? "https://x.com/search?q=" + java.net.URLEncoder.encode(x[2], "UTF-8") + "&f=live" : "https://x.com/" + x[2]; }
+        catch (Exception e) { return "https://x.com/"; }
+    }
+    void openX(String[] x) {
+        String u = xUrl(x);
+        Log.i(TAG, "X を開く " + u);
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); }
+        catch (Exception e) { android.widget.Toast.makeText(this, "開けるアプリがありません", android.widget.Toast.LENGTH_SHORT).show(); }
+    }
+
+    // ===== 雨雲レーダー・積雪 =====
+    final ExecutorService rx = Executors.newFixedThreadPool(3);   // 地図の画像を読む（データとは別の道）
+    final java.util.Set<String> loading = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    final java.util.List<RadarView> radarViews = new java.util.ArrayList<>();
+    java.util.List<Radar.Frame> rainF, snowF;
+    int rainIdx = -1, snowIdx = -1;
+    boolean showSnow;
+    Radar.View radarView = Radar.FULL;
+    long radarAt; boolean radarBusy; String radarErr;
+    // ルート上の4か所の読み取り（雨：今・1時間先までの一番強い所、雪：今・6時間先までの一番深い所）
+    final Map<String, int[]> readRain = new java.util.LinkedHashMap<>(), readSnow = new java.util.LinkedHashMap<>();
+    final Map<String, Long> readRainAt = new java.util.HashMap<>(), readSnowAt = new java.util.HashMap<>();
+
+    // 10分ごとに時刻の一覧を読み直し、ルート上の4か所の値を読み取る（force＝読み直すボタン・5分たっていれば）
+    void loadRadar(boolean force) {
+        long now = System.currentTimeMillis();
+        if (radarBusy || now - radarAt < (force ? 5 : 10) * 60_000L) return;
+        radarBusy = true;
+        rx.execute(() -> {
+            String err = null;
+            try {
+                java.util.List<Radar.Frame> rf = Radar.rainFrames(TenkiData.get(Radar.N1), TenkiData.get(Radar.N2));
+                java.util.List<Radar.Frame> sf = Radar.snowFrames(TenkiData.get(Radar.SNOW_TIMES), now);
+                // 雨：一番新しい実況と、その先1時間の予報
+                Radar.Frame cur = null; for (Radar.Frame f : rf) if (!f.future) cur = f;
+                Map<String, int[]> rr = new java.util.LinkedHashMap<>(); Map<String, Long> rra = new java.util.HashMap<>();
+                for (String m : Radar.ROUTE_MARKS) {
+                    double[] ll = Radar.mark(m);
+                    int c0 = cur == null ? -2 : Radar.at(cur, false, ll[0], ll[1]), mx = c0; long mt = cur == null ? 0 : cur.ms;
+                    if (cur != null) Log.i(TAG, "レーダー点|雨|" + m + "|" + cur.base + "/" + cur.valid + "|" + c0);
+                    for (Radar.Frame f : rf) if (f.future) { int c = Radar.at(f, false, ll[0], ll[1]); Log.i(TAG, "レーダー点|雨|" + m + "|" + f.base + "/" + f.valid + "|" + c); if (c > mx) { mx = c; mt = f.ms; } }
+                    rr.put(m, new int[]{c0, mx}); rra.put(m, mt);
+                    Log.i(TAG, "レーダー|雨|" + m + "|" + (cur == null ? "" : cur.base + "/" + cur.valid) + "|" + c0 + "|" + mx + "|" + mt);
+                }
+                // 雪：今に一番近い時刻と、その先6時間の予想
+                Radar.Frame sc = null; for (Radar.Frame f : sf) if (f.ms <= now + 1800_000L) sc = f;
+                Map<String, int[]> ss = new java.util.LinkedHashMap<>(); Map<String, Long> ssa = new java.util.HashMap<>();
+                for (String m : Radar.ROUTE_MARKS) {
+                    double[] ll = Radar.mark(m);
+                    int c0 = sc == null ? -2 : Radar.at(sc, true, ll[0], ll[1]), mx = c0; long mt = sc == null ? 0 : sc.ms;
+                    if (sc != null) Log.i(TAG, "レーダー点|雪|" + m + "|" + sc.base + "/" + sc.valid + "|" + c0);
+                    for (Radar.Frame f : sf) if (sc != null && f.ms > sc.ms) { int c = Radar.at(f, true, ll[0], ll[1]); Log.i(TAG, "レーダー点|雪|" + m + "|" + f.base + "/" + f.valid + "|" + c); if (c > mx) { mx = c; mt = f.ms; } }
+                    ss.put(m, new int[]{c0, mx}); ssa.put(m, mt);
+                    Log.i(TAG, "レーダー|雪|" + m + "|" + (sc == null ? "" : sc.base + "/" + sc.valid) + "|" + c0 + "|" + mx + "|" + mt);
+                }
+                h.post(() -> {
+                    rainF = rf; snowF = sf;
+                    int ci = -1; for (int i = 0; i < rf.size(); i++) if (!rf.get(i).future) ci = i; rainIdx = ci;
+                    int si = -1; for (int i = 0; i < sf.size(); i++) if (sf.get(i).ms <= now + 1800_000L) si = i; snowIdx = si;
+                    readRain.clear(); readRain.putAll(rr); readRainAt.clear(); readRainAt.putAll(rra);
+                    readSnow.clear(); readSnow.putAll(ss); readSnowAt.clear(); readSnowAt.putAll(ssa);
+                    radarErr = null; radarAt = now; radarBusy = false;
+                    Log.i(TAG, "レーダー|読んだ|雨 " + rf.size() + "枚・雪 " + sf.size() + "枚");
+                    render();
+                });
+            } catch (Exception e) {
+                String m = e.toString();
+                h.post(() -> { radarErr = m; radarBusy = false; radarAt = now; Log.w(TAG, "レーダー|読めなかった|" + m); render(); });
+            }
+        });
+    }
+    Radar.Frame curFrame() {
+        if (showSnow) return snowF == null || snowIdx < 0 ? null : snowF.get(snowIdx);
+        return rainF == null || rainIdx < 0 ? null : rainF.get(rainIdx);
+    }
+    RadarView newRadar(Radar.View v) {
+        RadarView r = new RadarView(this);
+        r.view = v; r.snow = showSnow; r.frame = curFrame();
+        r.onNeed = () -> need(r);
+        radarViews.add(r);
+        return r;
+    }
+    final Map<String, Long> failed = new java.util.concurrent.ConcurrentHashMap<>();   // 読めなかった画像は1分おいてから読み直す
+    void need(RadarView r) {
+        long now = System.currentTimeMillis();
+        for (String u : r.needed()) {
+            if (Radar.mem(u) != null) continue;
+            Long f = failed.get(u); if (f != null && now - f < 60_000L) continue;
+            if (!loading.add(u)) continue;
+            rx.execute(() -> {
+                if (Radar.load(u, u.contains("gsi.go.jp") ? getCacheDir() : null) == null) { failed.put(u, System.currentTimeMillis()); Log.w(TAG, "地図の画像が読めなかった " + u); }
+                loading.remove(u);
+                h.post(() -> { for (RadarView x : radarViews) x.invalidate(); });
+            });
+        }
+    }
+    String frameLabel(Radar.Frame f) {
+        if (f == null) return "まだ読めていません";
+        return Tenki.fmt("d日 H時mm分", f.ms) + (showSnow ? (f.future ? "の予想" : "の解析") : (f.future ? "の予報" : "の実況"));
+    }
+    String rainText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.RAIN_CAT[c] + "mm" + (Radar.RAIN_WORD[c].isEmpty() ? "" : "（" + Radar.RAIN_WORD[c] + "）"); }
+    String snowText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.SNOW_CAT[c] + "cm"; }
+
+    // 雨雲（または積雪）のカード。big=true は大きい画面（時間を動かせる）
+    View radarCard(boolean big) {
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(0xFFFFFFFF, 16)); card.setElevation(dp(2)); card.setClipToOutline(true);
+        LinearLayout in = new LinearLayout(this); in.setOrientation(LinearLayout.VERTICAL); in.setPadding(dp(14), dp(10), dp(14), dp(6));
+        // 雨雲／積雪の切り替え
+        LinearLayout tabs = new LinearLayout(this); tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.addView(tab("雨雲レーダー", !showSnow, v -> { showSnow = false; render(); }), new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); tp.leftMargin = dp(6);
+        tabs.addView(tab("積雪の深さ", showSnow, v -> { showSnow = true; render(); }), tp);
+        in.addView(tabs);
+        Radar.Frame f = curFrame();
+        in.addView(lp(text(frameLabel(f) + (radarErr != null ? "　※読めませんでした" : ""), 15, INK, true), 8));
+        card.addView(in);
+        RadarView r = newRadar(big ? radarView : Radar.FULL);
+        card.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout below = new LinearLayout(this); below.setOrientation(LinearLayout.VERTICAL); below.setPadding(dp(14), dp(8), dp(14), dp(12));
+        if (big) {
+            // 時間を動かす
+            java.util.List<Radar.Frame> fs = showSnow ? snowF : rainF;
+            if (fs != null && !fs.isEmpty()) {
+                android.widget.SeekBar sb = new android.widget.SeekBar(this);
+                sb.setMax(fs.size() - 1); sb.setProgress(showSnow ? snowIdx : rainIdx);
+                TextView lab = text(frameLabel(f), 14, QUIET, false);
+                sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                    public void onProgressChanged(android.widget.SeekBar s, int i, boolean u) {
+                        if (showSnow) snowIdx = i; else rainIdx = i;
+                        r.frame = curFrame(); r.invalidate(); lab.setText(frameLabel(r.frame));
+                    }
+                    public void onStartTrackingTouch(android.widget.SeekBar s) {}
+                    public void onStopTrackingTouch(android.widget.SeekBar s) {}
+                });
+                below.addView(sb, gap(0));
+                LinearLayout ends = new LinearLayout(this); ends.setOrientation(LinearLayout.HORIZONTAL);
+                TextView l = text(Tenki.fmt("H:mm", fs.get(0).ms), 12, QUIET, false); ends.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView rr = text(Tenki.fmt("H:mm", fs.get(fs.size() - 1).ms) + (showSnow ? "（予想）" : "（予報）"), 12, QUIET, false); ends.addView(rr);
+                below.addView(ends);
+                below.addView(lab);
+                LinearLayout btns = new LinearLayout(this); btns.setOrientation(LinearLayout.HORIZONTAL);
+                btns.addView(button("▶ 動かす", v -> play(sb, fs.size())), new LinearLayout.LayoutParams(0, -2, 1));
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1); bp.leftMargin = dp(6);
+                btns.addView(button(radarView == Radar.FULL ? "ルートを大きく" : "全体を見る", v -> { radarView = radarView == Radar.FULL ? Radar.ROUTE : Radar.FULL; render(); }), bp);
+                below.addView(btns, gap(6));
+            }
+        }
+        // ルート上の4か所の値
+        Map<String, int[]> rd = showSnow ? readSnow : readRain; Map<String, Long> ra = showSnow ? readSnowAt : readRainAt;
+        if (!rd.isEmpty()) {
+            below.addView(lp(text(showSnow ? "ルート上の積雪（今 → 6時間先までで一番深い）" : "ルート上の雨（今 → 1時間先までで一番強い）", 14, PURPLE, true), 6));
+            for (String m : Radar.ROUTE_MARKS) {
+                int[] v = rd.get(m); if (v == null) continue;
+                String now = showSnow ? snowText(v[0]) : rainText(v[0]), mx = showSnow ? snowText(v[1]) : rainText(v[1]);
+                boolean up = v[1] > v[0];
+                LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
+                row.addView(text(m, 15, INK, true), new LinearLayout.LayoutParams(dp(86), -2));
+                row.addView(text(now + (up ? "　→ " + mx + "（" + Tenki.fmt("H時mm分", ra.get(m)) + "）" : ""), 15, v[1] >= 3 ? LV_COLOR[Tenki.RED] : INK, up), new LinearLayout.LayoutParams(0, -2, 1));
+                below.addView(row, gap(3));
+            }
+        }
+        if (!big) below.addView(lp(text("押すと大きく・時間を動かせる ›", 14, PURPLE, true), 8));
+        card.addView(below);
+        if (!big) { card.setOnClickListener(v -> open("radar")); r.setOnClickListener(v -> open("radar")); }
+        return card;
+    }
+    TextView tab(String label, boolean on, View.OnClickListener l) {
+        TextView t = text(label, 15, on ? 0xFFFFFFFF : PURPLE, true);
+        GradientDrawable g = round(on ? PURPLE : 0xFFFFFFFF, 16); g.setStroke(dp(1.5f), PURPLE); t.setBackground(g);
+        t.setGravity(Gravity.CENTER); t.setPadding(dp(8), dp(8), dp(8), dp(8)); t.setMinHeight(dp(44));
+        t.setOnClickListener(l);
+        return t;
+    }
+    // 古い方から順に1枚ずつ見せる（1枚 0.7秒）
+    void play(android.widget.SeekBar sb, int n) {
+        for (int i = 0; i < n; i++) { final int k = i; h.postDelayed(() -> sb.setProgress(k), 700L * i); }
+    }
+    void radarScreen() {
+        TextView back = text("‹ 一覧へ戻る", 17, PURPLE, true); back.setPadding(0, dp(4), 0, dp(10));
+        back.setOnClickListener(v -> onBackPressed());
+        box.addView(back);
+        box.addView(radarCard(true));
+        box.addView(lp(text("雨雲：気象庁「雨雲の動き」（5分ごとの実況と1時間先までの予報）を10分おきに表示。\n積雪：気象庁「今後の雪」（1時間ごとの解析と6時間先までの予想）。\n点の位置は約1kmの目安です。地図は国土地理院の淡色地図。", 13, QUIET, false), 10));
+    }
+
+    // ===== 設定（朝の知らせ） =====
+    void settingsScreen() {
+        TextView back = text("‹ 一覧へ戻る", 17, PURPLE, true); back.setPadding(0, dp(4), 0, dp(10));
+        back.setOnClickListener(v -> onBackPressed());
+        box.addView(back);
+        box.addView(text("設定", 24, PURPLE, true));
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(0xFFFFFFFF, 14)); c.setPadding(dp(16), dp(12), dp(16), dp(14));
+        c.addView(text("朝の知らせ", 18, INK, true));
+        c.addView(text("決めた時刻に1回だけ、御坂峠ルートの判定を通知で知らせます。土日と祝日は知らせません。", 14, QUIET, false));
+        boolean on = Morning.on(this);
+        android.widget.Switch sw = new android.widget.Switch(this); sw.setText("朝の知らせを使う"); sw.setTextSize(16); sw.setChecked(on);
+        sw.setOnCheckedChangeListener((b, v) -> {
+            p.edit().putBoolean("morning_on", v).apply();
+            if (v && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+            Morning.schedule(this); render();
+        });
+        c.addView(sw, gap(8));
+        int m = Morning.minute(this);
+        LinearLayout tr = new LinearLayout(this); tr.setOrientation(LinearLayout.HORIZONTAL); tr.setGravity(Gravity.CENTER_VERTICAL);
+        tr.addView(button("−10分", v -> setMinute(-10)));
+        TextView tv = text(String.format(java.util.Locale.US, "%d:%02d", m / 60, m % 60), 28, INK, true); tv.setGravity(Gravity.CENTER);
+        tr.addView(tv, new LinearLayout.LayoutParams(0, -2, 1));
+        tr.addView(button("＋10分", v -> setMinute(10)));
+        c.addView(tr, gap(10));
+        android.widget.RadioGroup rg = new android.widget.RadioGroup(this);
+        android.widget.RadioButton r1 = new android.widget.RadioButton(this); r1.setText("黄・赤・灰のときだけ知らせる"); r1.setId(View.generateViewId()); r1.setTextSize(15);
+        android.widget.RadioButton r2 = new android.widget.RadioButton(this); r2.setText("毎朝知らせる（緑でも）"); r2.setId(View.generateViewId()); r2.setTextSize(15);
+        rg.addView(r1); rg.addView(r2);
+        rg.check(Morning.always(this) ? r2.getId() : r1.getId());
+        rg.setOnCheckedChangeListener((g, id) -> p.edit().putBoolean("morning_always", id == r2.getId()).apply());
+        c.addView(rg, gap(8));
+        long next = p.getLong("morning_next", 0);
+        c.addView(lp(text(on && next > 0 ? "次の知らせ：" + Tenki.fmt("M月d日(E) H時mm分ごろ", next) : "今は切ってあります", 15, on ? PURPLE : QUIET, true), 8));
+        c.addView(lp(button("今すぐ試しに知らせる", v -> ex.execute(() -> { String r = Morning.run(this, true); h.post(() -> android.widget.Toast.makeText(this, r, android.widget.Toast.LENGTH_SHORT).show()); })), 10));
+        box.addView(c, gap(10));
+        box.addView(lp(text("ホーム画面の小窓：ホーム画面を長押し →「ウィジェット」→「出発前の天気」の「御坂峠ルート」を置くと、アプリを開かなくても判定が見られます（30分ごとに読み直し）。", 14, QUIET, false), 12));
+    }
+    void setMinute(int d) {
+        int m = (Morning.minute(this) + d + 24 * 60) % (24 * 60);
+        p.edit().putInt("morning_min", m).apply();
+        Morning.schedule(this); render();
+    }
+
     // ===== 詳しい文字（第1段階と同じ書き方。試験もこの文字で照らす） =====
-    String fullText(Data d) {
+    String fullText(TenkiData.Data d) {
         StringBuilder sb = new StringBuilder();
         sb.append("出発前の天気\n今 ").append(Tenki.fmt("M月d日 H時mm分", d.now)).append("\n");
         if (!d.err.isEmpty()) sb.append(d.err);
@@ -444,7 +628,7 @@ public class TenkiActivity extends Activity {
         sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）\n");
         return sb.toString();
     }
-    void routeText(StringBuilder sb, Data d) {
+    void routeText(StringBuilder sb, TenkiData.Data d) {
         sb.append("正式ルート：").append(Tenki.ROUTE_TEXT).append("\n");
         forecastLines(sb, d.fc, "190020", "49251");
         obsLines(sb, d.obs.get("49251"), d.obs.get("49251"));
@@ -464,7 +648,7 @@ public class TenkiActivity extends Activity {
         }
         warnLines(sb, d.wn, "1943000", "富士河口湖町");
     }
-    void placeText(StringBuilder sb, Data d, String[] pl) {
+    void placeText(StringBuilder sb, TenkiData.Data d, String[] pl) {
         warnLines(sb, d.wn, pl[2], pl[1]);
         forecastLines(sb, d.fc, pl[3], null);
         obsLines(sb, d.obs.get(pl[4]), d.obs.get(pl[5]));
