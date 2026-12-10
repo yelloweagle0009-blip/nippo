@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- お天気アプリのホーム画面の小窓：上の色の帯（御坂峠ルートの判定）と、一番上の理由・判定の時刻 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/tenki_widget_bg">
+    <LinearLayout android:id="@+id/w_band" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="#2E7D32">
+        <TextView android:id="@+id/w_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#FFFFFF" android:text="御坂峠ルート" />
+        <TextView android:id="@+id/w_word" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textSize="22sp" android:textStyle="bold" android:textColor="#FFFFFF" android:maxLines="1" android:text="● 読み込み中" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_reason" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="6dp"
+        android:textSize="14sp" android:textColor="#1A1A1A" android:maxLines="2" android:ellipsize="end" android:text="" />
+    <TextView android:id="@+id/w_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingBottom="6dp"
+        android:textSize="11sp" android:textColor="#5F5A66" android:text="" />
+</LinearLayout>

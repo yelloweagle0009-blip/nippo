@@ -23,6 +23,11 @@ AREA = {'190010': '中・西部', '190020': '東部・富士五湖'}
 ROUTE_WORDS = ['137号', '１３７号', '139号', '１３９号', '707号', '７０７号', '305号', '３０５号', '富士パノラマライン', '横町バイパス', '御坂みち', '圭林', '河口湖大橋']
 def route_name(s): return any(w in s for w in ROUTE_WORDS)
 def route_area(lat, lng): return 35.46 <= lat <= 35.66 and 138.60 <= lng <= 138.80
+R139 = ['139号', '１３９号', '富士パノラマライン', '横町バイパス']
+def route_ok(road, lat, lng):  # 国道139号は勝山より東（東経138.72以上）だけ。アプリの routeOk と同じ
+    if not route_area(lat, lng): return False
+    if any(w in road for w in R139): return lng >= 138.72
+    return True
 
 def when(t):  # アプリの「8日 5時00分」の書き方
     t = t.astimezone(JST); return f'{t.day}日 {t.hour}時{t.minute:02d}分'
@@ -104,7 +109,7 @@ def expect_road(rd):
         try: lat, lng = float(x['lat']), float(x['lng'])
         except Exception: lat = lng = float('nan')
         area = route_area(lat, lng)
-        if (route_name(x['rosen']) and area) or (snow and area): hits.append(f"　・{x['rosen']}：{x['naiyou']}")
+        if (route_name(x['rosen']) and route_ok(x['rosen'], lat, lng)) or (snow and area): hits.append(f"　・{x['rosen']}：{x['naiyou']}")
     if hits: out += hits
     else: out.append(f'　正式ルート上の規制と、ルート周辺の雪・凍結の規制：なし（県の規制 全{len(rd) - 1}件のうち）')
     return out
@@ -117,7 +122,7 @@ def expect_jartic(offer, js):
         p = f['properties']; rd = p.get('rd', ''); road = p.get('r', '')
         if not rd: continue
         total += 1
-        area = any(route_area(pt[1], pt[0]) for pt in (p.get('p') or []) if pt)
+        area = any(route_ok(road, pt[1], pt[0]) for pt in (p.get('p') or []) if pt)
         if not (route_name(road) and area): continue
         items.append(f"　・{road.replace('　', ' ')}：{rd}（{p.get('c', '')}・{p.get('d', '')}）{p.get('i', '')}")
     out += items if items else [f'　正式ルート上の規制：なし（山梨県の規制 全{total}件のうち）']

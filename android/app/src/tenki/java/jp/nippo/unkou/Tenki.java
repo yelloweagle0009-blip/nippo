@@ -244,7 +244,7 @@ public class Tenki {
             double lat = parse(x.optString("lat")), lng = parse(x.optString("lng"));
             boolean area = routeArea(lat, lng);
             // 正式ルートの道（名前と位置の両方が合うもの）は原因を問わず全部、ほかの道はルートの範囲にある雪・凍結の規制だけ
-            if (!((routeName(rosen) && area) || (snow && area))) continue;
+            if (!((routeName(rosen) && routeOk(rosen, lat, lng)) || (snow && area))) continue;
             StringBuilder s = new StringBuilder();
             s.append(rosen).append("：").append(naiyou).append("（").append(kubunName(x.optString("kubun"))).append("・").append(genin).append("）");
             String kaijo = x.optString("kaijo"); if (!kaijo.isEmpty()) s.append(" 解除予定 ").append(kaijo);
@@ -269,6 +269,14 @@ public class Tenki {
     static boolean routeName(String s) { for (String w : ROUTE_WORDS) if (s.contains(w)) return true; return false; }
     // ルートが通る範囲（勝山〜河口湖〜御坂峠〜境川）。同じ番号の道でも、この外（本栖や富士吉田の先など）は外す
     static boolean routeArea(double lat, double lng) { return lat >= 35.46 && lat <= 35.66 && lng >= 138.60 && lng <= 138.80; }
+    // 国道139号は、勝山から河口湖大橋の方（東）だけを通る。西の鳴沢村（道の駅なるさわ 東経138.69 あたり。2026-12-10 の JARTIC のデータの区間の端）は通らないので、
+    //  139号は勝山（卸地 東経138.730）より東の東経138.72以上だけを拾う
+    static final String[] R139 = {"139号", "１３９号", "富士パノラマライン", "横町バイパス"};
+    static boolean routeOk(String road, double lat, double lng) {
+        if (!routeArea(lat, lng)) return false;
+        for (String w : R139) if (road.contains(w)) return lng >= 138.72;
+        return true;
+    }
     static double parse(String s) { try { return Double.parseDouble(s); } catch (Exception e) { return Double.NaN; } }
 
     // ===== 道路交通情報（JARTIC、山梨県の一般道） =====
@@ -290,7 +298,7 @@ public class Tenki {
             JSONArray pts = p.optJSONArray("p");
             if (pts != null) for (int k = 0; k < pts.length(); k++) {
                 JSONArray pt = pts.optJSONArray(k); if (pt == null) continue;
-                if (routeArea(pt.optDouble(1), pt.optDouble(0))) area = true;
+                if (routeOk(road, pt.optDouble(1), pt.optDouble(0))) area = true;
             }
             if (!(routeName(road) && area)) continue;
             r.items.add(road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i"));
