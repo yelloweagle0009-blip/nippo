@@ -384,7 +384,7 @@ public class TenkiActivity extends Activity {
     // ===== X（旧ツイッター）：検索は「最新」の並び（f=live）。指示書のデータ源2のとおり =====
     static final String[][] X_LINKS = {
             {"御坂峠の今", "search", "御坂峠 OR 御坂トンネル OR 国道137号"}, {"河口湖の雪", "search", "河口湖 雪"},
-            {"山梨県防災", "user", "bousaiyamanashi"}, {"甲府河川国道事務所", "user", "mlit_kofu"}, {"道路交通情報センター", "user", "jartic"}};
+            {"山梨県防災", "user", "bosaiyamanashi"}, {"甲府河川国道事務所", "user", "mlit_kofu"}, {"道路交通情報センター", "user", "jartic"}};
     static String xUrl(String[] x) {
         try { return "search".equals(x[1]) ? "https://x.com/search?q=" + java.net.URLEncoder.encode(x[2], "UTF-8") + "&f=live" : "https://x.com/" + x[2]; }
         catch (Exception e) { return "https://x.com/"; }
