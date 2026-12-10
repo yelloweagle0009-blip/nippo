@@ -24,6 +24,11 @@ H = 3600_000
 
 def route_name(s): return any(w in s for w in ROUTE_WORDS)
 def route_area(lat, lng): return 35.46 <= lat <= 35.66 and 138.60 <= lng <= 138.80
+R139 = ['139号', '１３９号', '富士パノラマライン', '横町バイパス']
+def route_ok(road, lat, lng):  # 国道139号は勝山より東（東経138.72以上）だけ。アプリの routeOk と同じ
+    if not route_area(lat, lng): return False
+    if any(w in road for w in R139): return lng >= 138.72
+    return True
 def fnum(s):
     try: return float(s)
     except Exception: return math.nan
@@ -130,8 +135,8 @@ def judge_all(d, now):
         for x in rd[1:]:
             rosen, naiyou = x.get('rosen', ''), x.get('naiyou', '')
             snow = any(w in x.get('genin', '') + naiyou for w in SNOW_WORDS)
-            area = route_area(fnum(x.get('lat')), fnum(x.get('lng')))
-            if not ((route_name(rosen) and area) or (snow and area)): continue
+            lat, lng = fnum(x.get('lat')), fnum(x.get('lng')); area = route_area(lat, lng)
+            if not ((route_name(rosen) and route_ok(rosen, lat, lng)) or (snow and area)): continue
             st, en = fnum(x.get('start_time')), fnum(x.get('end_time'))
             st = 0 if math.isnan(st) else int(st * 1000); en = 0 if math.isnan(en) else int(en * 1000)
             if en > 0 and en <= now: continue
@@ -146,7 +151,7 @@ def judge_all(d, now):
         for f in r19['features']:
             p = f['properties']; rdx = p.get('rd', ''); road = p.get('r', '')
             if not rdx: continue
-            area = any(route_area(pt[1], pt[0]) for pt in (p.get('p') or []) if pt)
+            area = any(route_ok(road, pt[1], pt[0]) for pt in (p.get('p') or []) if pt)
             if route_name(road) and area: j.r(f"JARTIC：{road.replace('　', ' ')}：{rdx}（{p.get('c', '')}・{p.get('d', '')}）{p.get('i', '')}")
     for s in ts.yellow: j.y('積地：' + s)
     for s in oro.yellow: j.y('卸地：' + s)

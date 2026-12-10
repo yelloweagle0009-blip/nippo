@@ -42,7 +42,7 @@ adb shell am start -W -n $P/jp.nippo.unkou.TenkiActivity
 # アプリが5つとも読み終えて画面を書き直すまで待つ（最大120秒）
 for i in $(seq 1 120); do
   sleep 1
-  N=$(adb logcat -d -s tenki:I tenki:W | grep -c -E ": (読んだ|読めなかった) ")
+  N=$(adb logcat -d -s tenki:I | grep -c -E ": (読んだ|読めなかった) ")
   [ "$N" -ge 5 ] && break
 done
 sleep 3
@@ -73,9 +73,9 @@ open(sys.argv[3], 'w', encoding='utf-8').write('\n'.join(('時刻|' + v) if k ==
 PY
 cat out/tenki-screen.txt; cat out/tenki-judge.txt
 # 雨雲レーダー・積雪：アプリが読み終えるまで待つ（最大120秒）
-for i in $(seq 1 120); do sleep 1; adb logcat -d -s tenki:I tenki:W | grep -q -E "レーダー\|(読んだ|読めなかった)" && break; done
+for i in $(seq 1 120); do sleep 1; adb logcat -d -s tenki:I | grep -q -E "レーダー\|(読んだ|読めなかった)" && break; done
 sleep 8   # 地図の画像を読み込んで描くまで
-adb logcat -d -s tenki:I tenki:W | tr -d '\r' > out/tenki-log-radar.txt
+adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log-radar.txt
 grep -E "レーダー\||地図の画像" out/tenki-log-radar.txt | grep -v "レーダー点" | tail -12
 # 画面の写真：一覧（上から下まで）と、ルート・卸地の詳しい画面
 shot tenki-list-1
@@ -100,7 +100,7 @@ grep -E "X を開く|START u0.*x\.com" out/tenki-log-x.txt | head -5
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ez test_notify true --ei test_morning_min 390; sleep 15
-adb logcat -d -s tenki:I tenki:W | tr -d '\r' > out/tenki-log-notify.txt
+adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log-notify.txt
 grep -E "朝の知らせ|知らせの試験" out/tenki-log-notify.txt
 adb shell dumpsys notification --noredact | tr -d '\r' > out/tenki-notification.txt
 grep -E "pkg=jp.nippo.tenki|android.title|android.text" out/tenki-notification.txt | head -8

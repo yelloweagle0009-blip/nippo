@@ -16,9 +16,12 @@ def scenario(title, d, now, expect=None, must=None, must_not=None):
     bad = []
     for k, l in py.items():
         if java.get(k) != l: bad.append(f'  {k}\n    Java  ：{java.get(k)}\n    Python：{l}')
+    RANK = {'緑': 0, '黄': 1, '赤': 2}
     for k, c in (expect or {}).items():
         got = py[k].split('|')[2]
-        if got != c: bad.append(f'  {k} の色が {got}（{c} のはず）：{py[k]}')
+        # 灰は「ちょうど灰」。黄・赤は「その色以上」（本物のデータで、もともと赤の理由がある日もあるため）
+        good = got == c if c == '灰' else (got in RANK and RANK[got] >= RANK[c])
+        if not good: bad.append(f'  {k} の色が {got}（{c} 以上のはず）：{py[k]}')
     for k, w in (must or {}).items():
         if w not in py[k]: bad.append(f'  {k} の理由に「{w}」が無い：{py[k]}')
     for k, w in (must_not or {}).items():
