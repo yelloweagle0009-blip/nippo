@@ -42,7 +42,7 @@ adb shell am start -W -n $P/jp.nippo.unkou.TenkiActivity
 # アプリが5つとも読み終えて画面を書き直すまで待つ（最大120秒）
 for i in $(seq 1 120); do
   sleep 1
-  N=$(adb logcat -d -s tenki:I | grep -c -E "読んだ|読めなかった")
+  N=$(adb logcat -d -s tenki:I tenki:W | grep -c -E ": (読んだ|読めなかった) ")
   [ "$N" -ge 5 ] && break
 done
 sleep 3
@@ -72,6 +72,11 @@ open(sys.argv[2], 'w', encoding='utf-8').write('\n'.join(v for k, v in last if k
 open(sys.argv[3], 'w', encoding='utf-8').write('\n'.join(('時刻|' + v) if k == '判定の時刻|' else ('判定|' + v) for k, v in last if k != '画面|'))
 PY
 cat out/tenki-screen.txt; cat out/tenki-judge.txt
+# 雨雲レーダー・積雪：アプリが読み終えるまで待つ（最大120秒）
+for i in $(seq 1 120); do sleep 1; adb logcat -d -s tenki:I tenki:W | grep -q -E "レーダー\|(読んだ|読めなかった)" && break; done
+sleep 8   # 地図の画像を読み込んで描くまで
+adb logcat -d -s tenki:I tenki:W | tr -d '\r' > out/tenki-log-radar.txt
+grep -E "レーダー\||地図の画像" out/tenki-log-radar.txt | grep -v "レーダー点" | tail -12
 # 画面の写真：一覧（上から下まで）と、ルート・卸地の詳しい画面
 shot tenki-list-1
 up; shot tenki-list-2
@@ -80,6 +85,33 @@ up; shot tenki-list-4
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route; sleep 4; shot tenki-route-1
 up; shot tenki-route-2
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open 卸地; sleep 4; shot tenki-oroshi
+# 雨雲レーダー（大きい画面・ルートを大きく・積雪）と設定の画面
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open radar; sleep 20; shot tenki-radar-1
+up; shot tenki-radar-2
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open radar --es view route; sleep 20; shot tenki-radar-route
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open radar --es layer snow; sleep 20; shot tenki-radar-snow
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open settings; sleep 4; shot tenki-settings
+# X を開くボタン（1番目＝御坂峠の今）：アプリが開こうとした先をログで確かめる
+adb logcat -c
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ei test_x 0; sleep 5
+adb logcat -d | tr -d '\r' > out/tenki-log-x.txt
+grep -E "X を開く|START u0.*x\.com" out/tenki-log-x.txt | head -5
+# 朝の知らせ：通知の許可を与えて、今すぐ出す試験と、6:30 に入れたときの次の時刻
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+adb logcat -c
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ez test_notify true --ei test_morning_min 390; sleep 15
+adb logcat -d -s tenki:I tenki:W | tr -d '\r' > out/tenki-log-notify.txt
+grep -E "朝の知らせ|知らせの試験" out/tenki-log-notify.txt
+adb shell dumpsys notification --noredact | tr -d '\r' > out/tenki-notification.txt
+grep -E "pkg=jp.nippo.tenki|android.title|android.text" out/tenki-notification.txt | head -8
+adb shell dumpsys alarm | tr -d '\r' > out/tenki-alarm.txt
+grep -B2 -A6 "jp.nippo.tenki" out/tenki-alarm.txt | head -20
+shot tenki-notify
+# ホーム画面の小窓：アプリの中で小窓の中身を作って、文字をログに出す
+adb logcat -c
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ez test_widget true; sleep 6
+adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log-widget.txt
+grep "小窓|" out/tenki-log-widget.txt
 set +x
 R=0
 python3 android/test-tenki-check.py out/tenki-screen.txt out/raw/before out/raw/after $([ -d out/raw/app ] && echo out/raw/app) || R=1
@@ -98,6 +130,50 @@ for d in sys.argv[2:]:
     print(f'   {d}：一致しない'); [print('     Python：', py[k]) for k in py if py[k] != app.get(k)]
 print('NG 判定が Python と一致しない'); sys.exit(1)
 PY
+# 雨雲レーダー・積雪の読み取りを、同じ気象庁の画像から試験の側で読んで照らす
+python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow 2>/dev/null || pip3 install --quiet --break-system-packages pillow
+python3 android/test-tenki-radar.py out/tenki-log-radar.txt || R=1
+# X を開くボタン：検索が「最新」の並び（f=live）で、検索語が入っているか
+python3 - out/tenki-log-x.txt <<'PY' || R=1
+import sys, urllib.parse
+t = open(sys.argv[1], encoding='utf-8').read()
+want = 'https://x.com/search?q=' + urllib.parse.quote_plus('御坂峠 OR 御坂トンネル OR 国道137号') + '&f=live'
+ok = ('X を開く ' + want) in t
+print(('OK' if ok else 'NG') + ' X を開くボタン：' + want)
+sys.exit(0 if ok else 1)
+PY
+# 朝の知らせ：通知が出たか・次の時刻が平日の 6:30 か
+python3 - out/tenki-log-notify.txt out/tenki-notification.txt out/tenki-judge.txt <<'PY' || R=1
+import sys, re, datetime
+log = open(sys.argv[1], encoding='utf-8').read(); nt = open(sys.argv[2], encoding='utf-8').read(); jd = open(sys.argv[3], encoding='utf-8').read()
+ok = True
+m = re.search(r'朝の知らせ：出した\|(御坂峠ルート：[^|]+)\|', log)
+if not m: print('NG 朝の知らせ：アプリが知らせを出していない'); ok = False
+else:
+    title = m.group(1)
+    print(('OK' if title in nt else 'NG') + ' 朝の知らせ：通知の一覧に「' + title + '」がある')
+    ok &= title in nt
+n = re.findall(r'朝の知らせ：次 (\d+)月(\d+)日\((.)\) (\d+)時(\d+)分', log)
+if not n: print('NG 朝の知らせ：次の時刻が入っていない'); ok = False
+else:
+    mo, d, wd, hh, mi = n[-1]
+    good = (hh, mi) == ('6', '30') and wd not in '土日'
+    print(('OK' if good else 'NG') + f' 朝の知らせ：次は {mo}月{d}日({wd}) {hh}時{mi}分（平日の 6:30 のはず）'); ok &= good
+sys.exit(0 if ok else 1)
+PY
+# 小窓：判定（御坂峠ルート）と同じ一言が出ているか
+python3 - out/tenki-log-widget.txt <<'PY' || R=1
+import sys
+t = open(sys.argv[1], encoding='utf-8').read().split('\n')
+w = [l.split('小窓|', 1)[1] for l in t if '小窓|' in l]
+j = [l.split('判定|御坂峠ルート|', 1)[1] for l in t if '判定|御坂峠ルート|' in l]
+WORD = {'灰': '取れていない', '緑': '特になし', '黄': '雪や凍結に注意', '赤': '規制・警報あり'}
+if not w or not j: print('NG 小窓：ログが無い'); sys.exit(1)
+lv = j[-1].split('|')[0]; parts = w[-1].split('|')
+ok = parts[0] == '御坂峠ルート' and parts[1] == '● ' + WORD[lv]
+print(('OK' if ok else 'NG') + f' 小窓：{w[-1]}（判定は {lv}）')
+sys.exit(0 if ok else 1)
+PY
 # 判定の色が場面ごとに変わるか（パソコンの Java で同じ Tenki.java を動かす）
 mkdir -p out/jc
 #  org.json は試験用に自分で書いた小さなもの（android/tenki-judge/org/json）を使う（Maven Central は試験の場所から回数制限で断られた）
@@ -108,7 +184,7 @@ set -x
 adb shell pm clear $P
 adb logcat -c
 adb shell am start -W -n $P/jp.nippo.unkou.TenkiActivity --es test_fail fc,wn,am,rd,jt
-for i in $(seq 1 30); do sleep 1; N=$(adb logcat -d -s tenki:W | grep -c "読めなかった"); [ "$N" -ge 5 ] && break; done
+for i in $(seq 1 30); do sleep 1; N=$(adb logcat -d -s tenki:W | grep -c -E ": 読めなかった "); [ "$N" -ge 5 ] && break; done
 sleep 3
 shot tenki-gray
 adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log-gray.txt
