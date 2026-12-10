@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 自分専用お天気アプリ：運行日報の画面・カメラは使わない。インターネットは気象庁と山梨県の公開データを読むのにだけ使う。位置情報（GPS）・通知は使わない -->
+<!-- 自分専用お天気アプリ：運行日報の画面・カメラは使わない。インターネットは気象庁・山梨県・JARTIC・国土地理院の公開データを読むのにだけ使う。位置情報（GPS）は使わない。
+     通知は設定で「朝の知らせ」を入れたときだけ（最初は切ってある） -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
     <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
     <uses-feature android:name="android.hardware.camera" tools:node="remove" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application>
         <activity android:name="jp.nippo.unkou.MainActivity" tools:node="remove" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" tools:node="remove" />
@@ -17,5 +20,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 朝の知らせ（目覚まし・スマホを入れ直したとき・アプリを更新したときに、次の時刻を入れ直す） -->
+        <receiver android:name="jp.nippo.unkou.Morning" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- ホーム画面の小窓 -->
+        <receiver android:name="jp.nippo.unkou.TenkiWidget" android:exported="true" android:label="御坂峠ルート">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tenki_widget_info" />
+        </receiver>
     </application>
 </manifest>
