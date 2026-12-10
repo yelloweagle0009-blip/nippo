@@ -93,8 +93,13 @@ adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open radar --es
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open settings; sleep 4; shot tenki-settings
 # X を開くボタン（1番目＝御坂峠の今）：アプリが開こうとした先をログで確かめる
 adb logcat -c
-adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ei test_x 0; sleep 5
-adb logcat -d | tr -d '\r' > out/tenki-log-x.txt
+# 2〜4番目＝公式アカウント（山梨県防災・甲府河川国道事務所・JARTIC）も同じように確かめる
+: > out/tenki-log-x.txt
+for i in 0 2 3 4; do
+  adb logcat -c
+  adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ei test_x $i; sleep 5
+  adb logcat -d | tr -d '\r' >> out/tenki-log-x.txt
+done
 grep -E "X を開く|START u0.*x\.com" out/tenki-log-x.txt | head -5
 # 朝の知らせ：通知の許可を与えて、今すぐ出す試験と、6:30 に入れたときの次の時刻
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS
@@ -137,10 +142,17 @@ python3 android/test-tenki-radar.py out/tenki-log-radar.txt || R=1
 python3 - out/tenki-log-x.txt <<'PY' || R=1
 import sys, urllib.parse
 t = open(sys.argv[1], encoding='utf-8').read()
-want = 'https://x.com/search?q=' + urllib.parse.quote_plus('御坂峠 OR 御坂トンネル OR 国道137号') + '&f=live'
-ok = ('X を開く ' + want) in t
-print(('OK' if ok else 'NG') + ' X を開くボタン：' + want)
-sys.exit(0 if ok else 1)
+# 公式アカウントの名前は、2026-12-10 に X で実際に開いて、本人のアカウントだと確かめたもの
+#   山梨県防災 @bosaiyamanashi（県の運用方針 https://www.pref.yamanashi.jp/bousai/2607snsunyouhousin.html と一致）
+#   甲府河川国道事務所 @mlit_kofu、道路交通情報（JARTIC）@jartic
+wants = ['https://x.com/search?q=' + urllib.parse.quote_plus('御坂峠 OR 御坂トンネル OR 国道137号') + '&f=live',
+         'https://x.com/bosaiyamanashi', 'https://x.com/mlit_kofu', 'https://x.com/jartic']
+bad = 0
+for want in wants:
+    ok = ('X を開く ' + want + '\n') in t
+    print(('OK' if ok else 'NG') + ' X を開くボタン：' + want)
+    bad += not ok
+sys.exit(1 if bad else 0)
 PY
 # 朝の知らせ：通知が出たか・次の時刻が平日の 6:30 か
 python3 - out/tenki-log-notify.txt out/tenki-notification.txt out/tenki-judge.txt <<'PY' || R=1
