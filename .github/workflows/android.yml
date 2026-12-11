@@ -106,6 +106,26 @@ jobs:
           print('待機アラームの AdMob ID の確かめ：', 'OK' if tok else 'だめ')
           ok = ok and tok
           print('AdMob ID の確かめ：', 'OK' if ok else 'だめ')
+          # 確かめ：Google Play に出す2つ（待機アラーム・ズバリ暦）は R8 で難読化され、難読化を元に戻す表（mapping）が AAB に入っているか
+          # （Play Console が AAB の中の表を自動で読み、落ちたときの報告を元の名前で見せる）
+          # Play に出さない4つは今までどおり名前が残っているか
+          MAP = 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map'
+          for name, path in [('待機アラーム', 'app/build/outputs/bundle/taikiRelease/app-taiki-release.aab'),
+                             ('ズバリ暦', 'app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab')]:
+              z = zipfile.ZipFile(path)
+              m = z.read(MAP).decode('utf-8', 'replace') if MAP in z.namelist() else ''
+              renamed = sum(1 for l in m.splitlines() if not l.startswith((' ', '#')) and ' -> ' in l
+                            and l.split(' -> ')[0].strip() != l.split(' -> ')[1].rstrip(':').strip())
+              good = renamed >= 100
+              print(f'{name}：AAB の難読化の表 {"あり" if m else "なし"}、名前を変えたクラス {renamed} 個 →', 'OK' if good else 'だめ')
+              ok = ok and good
+          for name, path, cls in [('運行日報', 'app/build/outputs/apk/nippo/release/app-nippo-release.apk', b'Ljp/nippo/unkou/MainActivity$Bridge;'),
+                                  ('出発前の天気', 'app/build/outputs/apk/tenki/release/app-tenki-release.apk', b'Ljp/nippo/unkou/Radar;')]:
+              d = blob(path)
+              good = cls in d
+              print(f'{name}：名前が残っている（{cls.decode()}）→', 'OK' if good else 'だめ')
+              ok = ok and good
+          print('全体：', 'OK' if ok else 'だめ')
           sys.exit(0 if ok else 1)
           PY
       # 失敗したときだけ、長い記録の中から「何がだめだったか」の行だけを出す（記録が長すぎて画面で切れるため）
