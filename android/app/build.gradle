@@ -16,6 +16,7 @@ android {
         // 運行日報（これまでのアプリ。アプリの名前・中身は変えない）
         nippo {
             dimension 'app'
+            proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
             applicationId 'jp.nippo.unkou'
             resValue 'string', 'app_name', '運行日報'
             buildConfigField 'String', 'HOME', '"https://yelloweagle0009-blip.github.io/nippo/"'
@@ -24,6 +25,7 @@ android {
         // LINE連絡キーボード（会社の LINE の入力欄に、次に送る文の選択肢を出す。インターネットの許可は持たない）
         renraku {
             dimension 'app'
+            proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
             applicationId 'jp.nippo.renraku'
             resValue 'string', 'app_name', 'LINE連絡'
             buildConfigField 'String', 'HOME', '""'
@@ -32,6 +34,7 @@ android {
         // 国際電話ブロック（海外の番号からの電話を鳴り始めたら切る。「迷惑電話アプリ」の役は取らないので、あんしんセキュリティと一緒に使える。インターネットの許可は持たない）
         kyohi {
             dimension 'app'
+            proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
             applicationId 'jp.nippo.kyohi'
             resValue 'string', 'app_name', '国際電話ブロック'
             buildConfigField 'String', 'HOME', '""'
@@ -53,6 +56,7 @@ android {
         // 自分専用お天気アプリ：関係地6か所と御坂峠ルートの天気・雪・道路規制を1画面で見る（気象庁・山梨県の公開データを読む。自分のスマホに入れるだけ）
         tenki {
             dimension 'app'
+            proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
             applicationId 'jp.nippo.tenki'
             resValue 'string', 'app_name', '出発前の天気'
             buildConfigField 'String', 'HOME', '""'
@@ -86,7 +90,10 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // Google Play に出す待機アラーム・ズバリ暦は R8 で縮小・難読化する（Play Console の「DEX コードの最適化」の要確認への対応）。
+            // ほかのアプリは flavor ごとに proguard-off.pro を足して、今までどおり何も変えない
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig System.getenv('NIPPO_KS') ? signingConfigs.release : signingConfigs.debug
         }
     }
