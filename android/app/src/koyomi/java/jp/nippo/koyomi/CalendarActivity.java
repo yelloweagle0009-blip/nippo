@@ -58,13 +58,18 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Ui.PRIMARY);
         bar.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
+        bar.setMinimumHeight(Ui.dp(this, Ui.BAR_H));
         TextView prev = Ui.barButton(this, "◀");
         prev.setOnClickListener(v -> onSwipe(-1));
         title = Ui.bold(this, "", 20, Color.WHITE);
+        // 2行の題名（年・月）でも帯が 56dp に収まる大きさ。文字の大きさの設定で帯の高さが変わらないよう dp で決める
+        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
-        title.setLineSpacing(0, 0.9f);
-        title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
+        title.setLineSpacing(0, 0.85f);
+        // 上下の余白は付けない（2行の題名でも帯が 56dp に収まり、設定などほかの画面の帯と同じ高さになる）
+        title.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        title.setIncludeFontPadding(false);
         title.setOnClickListener(v -> pickDate());
         TextView next = Ui.barButton(this, "▶");
         next.setOnClickListener(v -> onSwipe(1));
@@ -82,7 +87,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         bar.addView(todayBtn);
         bar.addView(alarm);
         bar.addView(set);
-        root.addView(bar);
+        root.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, Ui.BAR_H)));
 
         mv = new MonthView(this);
         mv.setListener(this);

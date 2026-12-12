@@ -202,26 +202,39 @@ public class MonthView extends View {
             p.setColor(inMonth ? color : (color & 0x00FFFFFF) | 0x66000000);
         }
         cv.drawText(num, nx, ny, p);
-        // 月相（新月・上弦・満月・下弦）の日は、日付の右に月の形
-        if (showMoon) {
-            int[] ph = Koyomi.phaseOn(d);
-            if (ph != null) {
-                float r = numSize * 0.36f;
-                MoonDraw.draw(cv, nx + p.measureText(num) + 3 * dp + r, ny - numSize * 0.36f, r, ph[0] * MoonDraw.SYNODIC / 4);
-            }
-        }
+        float numRight = nx + p.measureText(num);
         // 六曜（右上）
         int rk = Koyomi.rokuyo(d);
         boolean showRk = rokuyoMode == 0 || (rokuyoMode == 1 && (rk == 0 || rk == 5));
+        float rkLeft = x + cw - pad;
         if (showRk) {
             p.setTypeface(rk == 0 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             p.setTextSize(9.5f * dp * scale);
             p.setTextAlign(Paint.Align.RIGHT);
             int rc = rk == 0 ? TAIAN : rk == 5 ? 0xFF757575 : 0xFF8D6E63;
             p.setColor(inMonth ? rc : (rc & 0x00FFFFFF) | 0x55000000);
-            cv.drawText(Koyomi.ROKUYO[rk], x + cw - pad, y + pad + 9.5f * dp * scale, p);
+            String rs = Koyomi.ROKUYO[rk];
+            rkLeft = x + cw - pad - p.measureText(rs);
+            cv.drawText(rs, x + cw - pad, y + pad + 9.5f * dp * scale, p);
         }
         float cursor = ny + 3 * dp;
+        // 月相（新月・上弦・満月・下弦）の日は、日付の右に月の形。
+        // 2けたの日付では右の六曜にかかってしまう（テスターの指摘 12/12：17日・24日・31日）ので、そのときは六曜の下（右端）に置き、下の行をその分下げる
+        if (showMoon) {
+            int[] ph = Koyomi.phaseOn(d);
+            if (ph != null) {
+                float r = numSize * 0.36f;
+                double age = ph[0] * MoonDraw.SYNODIC / 4;
+                float mx = numRight + 3 * dp + r;
+                if (mx + r + 1.5f * dp <= rkLeft) {
+                    MoonDraw.draw(cv, mx, ny - numSize * 0.36f, r, age);
+                } else {
+                    float top = Math.max(cursor, y + pad + 9.5f * dp * scale + 2.5f * dp);
+                    MoonDraw.draw(cv, x + cw - pad - r, top + r, r, age);
+                    cursor = top + 2 * r + 1.5f * dp;
+                }
+            }
+        }
         // 祝日名・自分の休み
         p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(Typeface.DEFAULT);

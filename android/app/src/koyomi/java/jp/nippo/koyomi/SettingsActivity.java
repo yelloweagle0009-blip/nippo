@@ -56,7 +56,7 @@ public class SettingsActivity extends Activity {
         f.addView(wt, Ui.lp(this, 8));
 
         f.addView(head("自分の占い（四柱推命）"));
-        TextView fortune = Ui.button(this, "自分の占いを見る（生年月日と時刻を入れる）", Color.WHITE, Ui.PRIMARY);
+        TextView fortune = Ui.button(this, "自分の占いを見る", Color.WHITE, Ui.PRIMARY);   // 長いと「る）」だけ次の行に残る（テスターの指摘 12/12）。生年月日と時刻は占いの画面で入れる
         fortune.setOnClickListener(v -> startActivity(new android.content.Intent(this, FortuneActivity.class)));
         f.addView(fortune);
 

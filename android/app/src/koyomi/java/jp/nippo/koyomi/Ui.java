@@ -20,6 +20,7 @@ final class Ui {
     private Ui() {}
 
     static final int PRIMARY = 0xFF00796B, PRIMARY_DARK = 0xFF004D40, BG = 0xFFFAFAFA, CARD = 0xFFFFFFFF, SUB = 0xFF616161;
+    static final int BAR_H = 56;
     static final String[] WD = {"日", "月", "火", "水", "木", "金", "土"};
 
     /**
@@ -84,9 +85,14 @@ final class Ui {
         b.setOrientation(LinearLayout.HORIZONTAL);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setBackgroundColor(PRIMARY);
-        b.setPadding(dp(c, 8), dp(c, 6), dp(c, 4), dp(c, 6));
-        b.setMinimumHeight(dp(c, 56));
+        // 上の帯はどの画面も 56dp にそろえる（押せる文字 48dp＋上下 4dp。カレンダーの画面も同じ。テスターの指摘 12/12）
+        b.setPadding(dp(c, 8), dp(c, 4), dp(c, 4), dp(c, 4));
+        b.setMinimumHeight(dp(c, BAR_H));
+        b.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(c, BAR_H)));   // 高さを 56dp に決める（文字の大きさの設定でも画面ごとに変わらない）
         TextView t = bold(c, title, 20, Color.WHITE);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);   // 帯の高さを決めたので、文字の大きさの設定で題名がはみ出さないよう dp で
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(dp(c, 8), 0, 0, 0);
         b.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         return b;

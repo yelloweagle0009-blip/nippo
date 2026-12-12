@@ -76,6 +76,30 @@ has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
 shot 4-2026-12-09
 has "大安" || ng "2026/12/9（大安）を開いても「大安」が出ない"
+# テスターの指摘（12/12）の見た目の3つ
+#  ・月の形が六曜の文字にかからないか（2026年12月は2けたの日にも月の形が出る。12月は5行）
+D0=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
+python3 android/test-koyomi-look.py moon out/koyomi-4-2026-12-09.png out/ui.xml $D0 1.05 5 || ng "月の形が六曜の文字にかかっている"
+#  ・上の緑の帯の高さが、カレンダー・設定・アラームの画面で同じ（56dp）か
+CALBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4-2026-12-09.png $D0)
+tap "\|設定$" || ng "「⚙」が押せない"
+sleep 2
+shot 4b-settings
+SETBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4b-settings.png $D0)
+#  ・設定の「自分の占いを見る」が1行に収まっているか（前は「る）」だけ次の行に残っていた）
+has "自分の占いを見る" || ng "設定に「自分の占いを見る」が無い"
+python3 android/test-koyomi-look.py oneline out/ui.xml $D0 "自分の占いを見る" || ng "設定の「自分の占いを見る」が1行に収まっていない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap "\|アラーム$" || ng "「⏰」が押せない"
+sleep 2
+shot 4c-alarms
+ALBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4c-alarms.png $D0)
+adb shell input keyevent KEYCODE_BACK; sleep 1
+echo "上の帯の高さ：カレンダー ${CALBAR}dp／設定 ${SETBAR}dp／アラーム ${ALBAR}dp"
+python3 -c "
+import sys
+v=[float(a) for a in sys.argv[1:]]
+sys.exit(0 if max(v)-min(v)<=1.0 and all(54<=x<=58 for x in v) else 1)" "$CALBAR" "$SETBAR" "$ALBAR" || ng "上の帯の高さが画面ごとに違う（カレンダー ${CALBAR}／設定 ${SETBAR}／アラーム ${ALBAR}dp）"
 
 # 2) 予定を足す（今日）
 T=$(python3 -c "import datetime;print(datetime.date.today().toordinal()+1721425)")
