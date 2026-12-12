@@ -77,7 +77,28 @@ def expect(d, now_ms):
         k = 'JARTIC：' + t
         if k not in rows: rows[k] = {'c': path[len(path) // 2] if path else (float('nan'), float('nan')), 'paths': [], 'color': 'd32f2f'}
         if path: rows[k]['paths'].append(path)
+    # 目印は道（区間の線）の上に寄せる（アプリの Tenki.snap と同じ。県のデータの目印が湖の上にあることがあったため）
+    for e in rows.values():
+        if e['paths'] and not math.isnan(e['c'][0]): e['c'] = snap(e['paths'], *e['c'])
     return rows
+
+
+def snap(paths, lat, lng):
+    k = math.cos(math.radians(lat)); best = float('inf'); out = (lat, lng)
+    for p in paths:
+        for i in range(len(p)):
+            a = p[i]; b = p[i + 1] if i + 1 < len(p) else a
+            ax, ay, bx, by, px_, py_ = a[1] * k, a[0], b[1] * k, b[0], lng * k, lat
+            dx, dy = bx - ax, by - ay; L = dx * dx + dy * dy
+            t = 0 if L == 0 else max(0, min(1, ((px_ - ax) * dx + (py_ - ay) * dy) / L))
+            qx, qy = ax + t * dx, ay + t * dy; d = (px_ - qx) ** 2 + (py_ - qy) ** 2
+            if d < best: best, out = d, (qy, qx / k)
+    return out
+
+
+def meters_to_path(paths, lat, lng):   # 目印から区間の線までの距離（m）
+    q = snap(paths, lat, lng)
+    return math.hypot((q[0] - lat) * 111000, (q[1] - lng) * 111000 * math.cos(math.radians(lat)))
 
 
 log = open(LOG, encoding='utf-8').read().split('\n')
@@ -116,6 +137,13 @@ for d in DIRS:
             if int(x[1]) != len(pth) or max(abs(a0[0] - pth[0][0]), abs(a0[1] - pth[0][1]), abs(a1[0] - pth[-1][0]), abs(a1[1] - pth[-1][1])) > 1e-6:
                 good = False; print(f'   {d}：{no}番の線 {x[1]}点 {a0}〜{a1} ≠ {len(pth)}点 {pth[0]}〜{pth[-1]}')
     if good: matched = (d, exp); break
+if matched is not None:
+    for f in app:
+        e = matched[1][f[5]]
+        if e['paths']:
+            m = meters_to_path(e['paths'], float(f[1]), float(f[2]))
+            print(f'    {f[0]}番の目印から区間の線まで {m:.1f}m')
+            if m > 3: ng(f'{f[0]}番の目印が道（区間の線）の上に無い（{m:.0f}m 離れている）')
 if matched is None: ng('地図に出した規制が、生データから計算したものと合わない')
 else:
     print(f'OK 道路規制の地図：{len(app)}件（{matched[0]} のデータで、番号・目印の位置・線の本数と両端・色が一致）')
