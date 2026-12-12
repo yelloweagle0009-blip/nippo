@@ -22,9 +22,16 @@ import com.google.android.ump.UserMessagingPlatform;
  */
 public final class TaikiAds {
     private TaikiAds() {}
-    private static boolean started, ready;
+    private static boolean started, ready, forced;
+
+    /** GitHub から入れる版（APK。試し用の広告 ID）は広告を出さない（ハジメさん自分用 2026-12-13）。試験では test_ads を付けて開くと出す */
+    static boolean off(Activity a) {
+        if (a.getIntent() != null && a.getIntent().getBooleanExtra("test_ads", false)) forced = true;
+        return !forced && BuildConfig.AD_UNIT.startsWith("ca-app-pub-3940256099942544/");
+    }
 
     public static void show(Activity a, FrameLayout box) {
+        if (off(a)) { box.removeAllViews(); box.setVisibility(android.view.View.GONE); android.util.Log.i("taiki", "広告：出さない（GitHub の版）"); return; }
         if (ready) { load(a, box); return; }
         if (started) return;
         started = true;
