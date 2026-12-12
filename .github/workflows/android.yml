@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.11.1' }
+        with: { gradle-version: '9.6.0' }
       - name: 部品とアイコンをアプリに入れる
         run: |
           # 文字を読む部品は運行日報だけに入れる（待機アラームには要らないので入れない）

@@ -27,7 +27,13 @@ final class Ui {
      * 中身がバーの下に隠れないよう、バーの分だけ余白を取り、余白の部分はバーの色にする。キーボードが出たときも隠れないようにする。
      */
     static void edge(android.app.Activity a, int barColor) {
-        if (android.os.Build.VERSION.SDK_INT < 35) return;
+        // Android 11〜14 の端末でも同じ見え方にする（Play Console の「エッジ ツー エッジ」の推奨への対応、2026-12-12）。10 以下は今までどおり
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        if (android.os.Build.VERSION.SDK_INT < 35) {   // Android 15 以降は最初から広がっている。14 以下は自分で広げて、帯を透明にする
+            a.getWindow().setDecorFitsSystemWindows(false);
+            a.getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+            a.getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        }
         a.getWindow().getDecorView().setBackgroundColor(barColor);
         View content = a.findViewById(android.R.id.content);
         content.setOnApplyWindowInsetsListener((v, in) -> {
