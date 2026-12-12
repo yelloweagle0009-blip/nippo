@@ -85,6 +85,22 @@ up; shot tenki-list-4
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route; sleep 4; shot tenki-route-1
 up; shot tenki-route-2
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open 卸地; sleep 4; shot tenki-oroshi
+# 道路規制の地図（ルートの詳しい画面）：地図を画面の一番上に動かして撮り、部品の位置と、地図に出した規制のログを取る
+adb logcat -c
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route --ez test_road_top true; sleep 15
+shot tenki-roadmap
+adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > out/tenki-roadmap.xml
+adb logcat -d -s tenki:I | tr -d '\r' > out/tenki-log-roadmap.txt
+grep -E "道路地図\||道路線\|" out/tenki-log-roadmap.txt | tail -12
+# ルートの詳しい画面に雪の分布図が出て、「まだ入っていません」の古い文が無いか
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route; sleep 6
+: > out/tenki-route-all.xml
+for i in 1 2 3 4 5 6; do adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml >> out/tenki-route-all.xml; up; sleep 1; done
+# 「Googleマップで見る」（1番）を押したのと同じことをして、開いた先をログで確かめる
+adb logcat -c
+adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --ei test_gmap 1; sleep 8
+adb logcat -d | tr -d '\r' > out/tenki-log-gmap.txt
+grep -E "地図を開く" out/tenki-log-gmap.txt | head -3
 # 雨雲レーダー（大きい画面・ルートを大きく・積雪）と設定の画面
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open radar; sleep 20; shot tenki-radar-1
 up; shot tenki-radar-2
@@ -138,6 +154,12 @@ PY
 # 雨雲レーダー・積雪の読み取りを、同じ気象庁の画像から試験の側で読んで照らす
 python3 -c "import PIL" 2>/dev/null || pip3 install --quiet pillow 2>/dev/null || pip3 install --quiet --break-system-packages pillow
 python3 android/test-tenki-radar.py out/tenki-log-radar.txt || R=1
+# 道路規制の地図（番号・位置・線・色・Googleマップで開く先・写真の丸）
+python3 android/test-tenki-roadmap.py out/tenki-log-roadmap.txt out/tenki-log-gmap.txt out/tenki-roadmap.png out/tenki-roadmap.xml $(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1) out/raw/before out/raw/after $([ -d out/raw/app ] && echo out/raw/app) || R=1
+# ルートの詳しい画面：雪の分布図がある／古い「まだ入っていません」が無い
+grep -q "雪の分布図（積雪の深さ）" out/tenki-route-all.xml && echo "OK ルートの画面に雪の分布図がある" || { echo "NG ルートの画面に雪の分布図が無い"; R=1; }
+grep -q "まだこのアプリに入っていません" out/tenki-route-all.xml && { echo "NG ルートの画面に「雪の分布図はまだ入っていません」が残っている"; R=1; } || echo "OK 古い「まだ入っていません」の文は無い"
+grep -q "道路規制の地図" out/tenki-route-all.xml && echo "OK ルートの画面に道路規制の地図がある" || { echo "NG ルートの画面に道路規制の地図が無い"; R=1; }
 # X を開くボタン：検索が「最新」の並び（f=live）で、検索語が入っているか
 python3 - out/tenki-log-x.txt <<'PY' || R=1
 import sys, urllib.parse
