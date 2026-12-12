@@ -91,8 +91,9 @@ adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open 卸地; sl
 # この先の天気（一覧のカードと、押した先の詳しい画面）
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open outlook; sleep 4; shot tenki-outlook-1
 : > out/tenki-outlook.xml
-for i in 1 2 3 4; do adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml >> out/tenki-outlook.xml; up; sleep 1; done
-shot tenki-outlook-2
+# 画面が長いので、一番下のボタンまで送りながら10回読む（2026-12-13 の試験では4回では一番下まで届かなかった）
+for i in 1 2 3 4 5 6 7 8 9 10; do adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml >> out/tenki-outlook.xml; [ $i = 3 ] && shot tenki-outlook-2; up; sleep 1; done
+shot tenki-outlook-3
 # 道路規制の地図（ルートの詳しい画面）：地図を画面の一番上に動かして撮り、部品の位置と、地図に出した規制のログを取る
 adb logcat -c
 adb shell am start -S -W -n $P/jp.nippo.unkou.TenkiActivity --es open route --ez test_road_top true; sleep 15
