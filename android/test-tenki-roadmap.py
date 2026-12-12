@@ -107,7 +107,8 @@ for d in DIRS:
         f = a[k]
         if abs(float(f[1]) - e['c'][0]) > 1e-6 or abs(float(f[2]) - e['c'][1]) > 1e-6: good = False; print(f'   {d}：{k[:30]} の目印 {f[1]},{f[2]} ≠ {e["c"]}')
         if int(f[3]) != len(e['paths']): good = False; print(f'   {d}：{k[:30]} の線の本数 {f[3]} ≠ {len(e["paths"])}')
-        if f[4][-6:].lower() != e['color']:   # アプリのログは ff（不透明）付きの8けた good = False; print(f'   {d}：{k[:30]} の色 {f[4]} ≠ {e["color"]}')
+        # アプリのログの色は ff（不透明）付きの8けた
+        if f[4][-6:].lower() != e['color']: good = False; print(f'   {d}：{k[:30]} の色 {f[4]} ≠ {e["color"]}')
         no = f[0]
         al = [x for x in lines if x[0] == no]
         for x, pth in zip(al, e['paths']):
