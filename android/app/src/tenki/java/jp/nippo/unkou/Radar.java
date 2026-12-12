@@ -4,6 +4,9 @@ package jp.nippo.unkou;
 //  2026-12-10 に気象庁の「雨雲の動き」「今後の雪」の画面が裏で読み込んでいるものを開いて確かめた：
 //   雨雲（降水の強さ）：jmatile/data/nowc/targetTimes_N1.json（実況、5分ごと・3時間分）・targetTimes_N2.json（予報、5分ごと・1時間先まで）
 //     画像は nowc/{basetime}/none/{validtime}/surf/hrpns/{z}/{x}/{y}.png（z は10まで）。時刻は世界標準時（日本時間−9時間）
+//   今後の雨（降水短時間予報・1時間雨量）：jmatile/data/rasrf/targetTimes.json（2026-12-13 に確かめた）。一番新しい10分ごとの発表に1〜6時間先（member immed）、
+//     一番新しい毎正時の発表に7〜15時間先（member none）がある。画像は rasrf/{basetime}/{member}/{validtime}/surf/rasrf/{z}/{x}/{y}.png（z=10 まである）
+//     色は雨雲と同じ8色（画像の画素で 242,242,255／160,210,255／33,140,255／0,65,255／250,245,0 を確かめた）。凡例も 1・5・10・20・30・50・80 mm で同じ
 //   積雪の深さ：jmatile/data/snow/targetTimes.json（解析と6時間先までの予想、1時間ごと）・画像は snow/{basetime}/none/{validtime}/surf/snowd/{z}/{x}/{y}.png
 //   色：画像の色は気象庁の「気象情報の配色に関する設定指針」（https://www.jma.go.jp/jma/kishou/info/colorguide/HPColorGuide_202007.pdf 表2-1）の8色だけで、
 //     雨雲の画像に 242,242,255／160,210,255／33,140,255／0,65,255／250,245,0、雪の画像に 160,210,255／33,140,255／0,65,255 が入っていることを実物の画像で確かめた
@@ -34,6 +37,8 @@ public class Radar {
     static final String N1 = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json";
     static final String N2 = "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N2.json";
     static final String RAIN_TILE = "https://www.jma.go.jp/bosai/jmatile/data/nowc/%s/none/%s/surf/hrpns/%d/%d/%d.png";
+    static final String RASRF_TIMES = "https://www.jma.go.jp/bosai/jmatile/data/rasrf/targetTimes.json";
+    static final String RASRF_TILE = "https://www.jma.go.jp/bosai/jmatile/data/rasrf/%s/%s/%s/surf/rasrf/%d/%d/%d.png";
     static final String SNOW_TIMES = "https://www.jma.go.jp/bosai/jmatile/data/snow/targetTimes.json";
     static final String SNOW_TILE = "https://www.jma.go.jp/bosai/jmatile/data/snow/%s/none/%s/surf/snowd/%d/%d/%d.png";
     static final String BASE_TILE = "https://cyberjapandata.gsi.go.jp/xyz/pale/%d/%d/%d.png";
@@ -65,13 +70,17 @@ public class Radar {
     static double py(double lat, int z) { double r = Math.toRadians(lat); return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * (1 << z); }
 
     // ===== 時刻 =====
-    static class Frame { String base, valid; long ms; boolean future; }
+    // rasrf＝今後の雨（1時間雨量の予報）。member は画像の置き場所の名前
+    static class Frame { String base, valid, member = "none"; long ms; boolean future, rasrf;
+        String key() { return rasrf ? "rasrf." + member + "." + base : base; } }
     static long utc(String s) {
         try { SimpleDateFormat f = new SimpleDateFormat("yyyyMMddHHmmss", Locale.US); f.setTimeZone(TimeZone.getTimeZone("UTC")); return f.parse(s).getTime(); }
         catch (Exception e) { return 0; }
     }
     // 雨雲：実況は最新から2時間前まで10分ごと、予報は1時間先まで10分ごと（最新の実況も入れる）
-    static List<Frame> rainFrames(String n1, String n2) throws Exception {
+    static List<Frame> rainFrames(String n1, String n2) throws Exception { return rainFrames(n1, n2, null); }
+    // その先は「今後の雨」で15時間先まで1時間ごと
+    static List<Frame> rainFrames(String n1, String n2, String rasrf) throws Exception {
         List<Frame> out = new ArrayList<>();
         JSONArray a = new JSONArray(n1);
         long latest = 0;
@@ -89,7 +98,31 @@ public class Radar {
                 Frame f = new Frame(); f.base = o.getString("basetime"); f.valid = o.getString("validtime"); f.ms = t; f.future = true; out.add(f);
             }
         }
+        long end = latest; for (Frame f : out) end = Math.max(end, f.ms);
+        if (rasrf != null) out.addAll(rasrfFrames(rasrf, end));
         Collections.sort(out, (x, y) -> Long.compare(x.ms, y.ms));
+        return out;
+    }
+    // 今後の雨：一番新しい発表（1〜6時間先）と、一番新しい毎正時の発表（7〜15時間先）。after より後の時刻だけ
+    static List<Frame> rasrfFrames(String body, long after) throws Exception {
+        JSONArray a = new JSONArray(body);
+        String b1 = "", b2 = "";
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i); String bt = o.getString("basetime"), vt = o.getString("validtime");
+            if (bt.equals(vt)) continue;   // 解析（実況）は使わない
+            if ("immed".equals(o.optString("member")) && bt.compareTo(b1) > 0) b1 = bt;
+            if ("none".equals(o.optString("member")) && bt.compareTo(b2) > 0) b2 = bt;
+        }
+        List<Frame> out = new ArrayList<>(); long end1 = after;
+        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i); String bt = o.getString("basetime"), vt = o.getString("validtime"), m = o.optString("member");
+            if (bt.equals(vt) || !bt.equals(pass == 0 ? b1 : b2) || !m.equals(pass == 0 ? "immed" : "none")) continue;
+            long t = utc(vt);
+            if (t <= (pass == 0 ? after : end1)) continue;
+            boolean dup = false; for (Frame f : out) if (f.ms == t) dup = true; if (dup) continue;
+            Frame f = new Frame(); f.base = bt; f.valid = vt; f.member = m; f.ms = t; f.future = true; f.rasrf = true; out.add(f);
+            if (pass == 0) end1 = Math.max(end1, t);
+        }
         return out;
     }
     // 雪：一番新しい basetime の、今から6時間先まで（1時間ごと）と、過去3時間
@@ -149,7 +182,9 @@ public class Radar {
         if (b != null) synchronized (MEM) { MEM.put(url, b); }
         return b;
     }
-    static String rainUrl(Frame f, int z, int x, int y) { return String.format(Locale.US, RAIN_TILE, f.base, f.valid, z, x, y); }
+    static String rainUrl(Frame f, int z, int x, int y) {
+        return f.rasrf ? String.format(Locale.US, RASRF_TILE, f.base, f.member, f.valid, z, x, y) : String.format(Locale.US, RAIN_TILE, f.base, f.valid, z, x, y);
+    }
     static String snowUrl(Frame f, int z, int x, int y) { return String.format(Locale.US, SNOW_TILE, f.base, f.valid, z, x, y); }
     static String baseUrl(int z, int x, int y) { return String.format(Locale.US, BASE_TILE, z, x, y); }
 

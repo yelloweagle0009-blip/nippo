@@ -146,6 +146,7 @@ public class TenkiActivity extends Activity {
         if (detail == null) list(d);
         else if ("radar".equals(detail)) radarScreen();
         else if ("settings".equals(detail)) settingsScreen();
+        else if ("outlook".equals(detail)) outlookScreen(d);
         else detailScreen(d, detail);
     }
 
@@ -196,6 +197,8 @@ public class TenkiActivity extends Activity {
         // 雨雲レーダーと雪の分布図（積雪の深さ）。どちらも小さく、押すと大きい画面
         box.addView(radarCard(false, 0), gap(10));
         box.addView(radarCard(false, 1), gap(10));
+        // この先の天気（早期注意情報・週間天気予報・2週間気温予報）
+        box.addView(outlookCard(d), gap(10));
 
         // 8か所（積地・卸地を先に、次にふだん寄る所）
         String[] order = {"積地", "卸地", "KFKマシンセンター", "国母パナソニック", "車庫", "会社", "自宅", "実家"};
@@ -480,8 +483,57 @@ public class TenkiActivity extends Activity {
         s.append("／警報 ").append(d.wn == null ? "?" : when(d.wn.report) + "発表");
         Tenki.Obs k = d.obs.get("49142"); s.append("／アメダス ").append(k == null ? "?" : when(k.tempTime) + "観測");
         s.append("／JARTIC ").append(d.jt == null ? "?" : when(d.jt.time) + "現在");
-        s.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）");
+        s.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス・雨雲の動き・今後の雨・今後の雪・早期注意情報・週間天気予報・2週間気温予報・天気概況）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）");
         return s.toString();
+    }
+
+    // ===== この先の天気 =====
+    View outlookCard(TenkiData.Data d) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(0xFFFFFFFF, 16)); c.setElevation(dp(2)); c.setPadding(dp(14), dp(10), dp(14), dp(12));
+        c.addView(text("この先の天気（山梨県）", 17, PURPLE, true));
+        // 警報級の可能性（[高][中] があれば赤で）
+        if (d.pb == null) c.addView(lp(text("早期注意情報：まだ読めていません", 14, QUIET, false), 4));
+        else if (d.pb.hits.isEmpty()) c.addView(lp(text("警報級の可能性［高］［中］：なし（" + Tenki.fmt("d日", d.pb.until - 1) + "まで）", 14, INK, false), 4));
+        else for (String hh : d.pb.hits) c.addView(lp(text("警報級の可能性 " + hh, 15, LV_COLOR[Tenki.RED], true), 4));
+        // 週間（1日1行）
+        if (d.wk == null) c.addView(lp(text("週間天気予報：まだ読めていません", 14, QUIET, false), 6));
+        else {
+            c.addView(lp(text("週間天気予報　" + when(d.wk.report) + " 発表", 13, QUIET, false), 8));
+            for (int i = 0; i < d.wk.days.length; i++) c.addView(lp(weekRow(d.wk, i), 3));
+        }
+        // 2週目（5日間平均）
+        if (d.tw != null && !d.tw.wk2.isEmpty()) {
+            c.addView(lp(text("2週間気温予報（甲府）　" + when(d.tw.report) + " 更新", 13, QUIET, false), 8));
+            c.addView(lp(text(d.tw.wk2.get(0) + (d.tw.wk2.size() > 1 ? "\n" + d.tw.wk2.get(d.tw.wk2.size() - 1) : ""), 14, INK, false), 2));
+        }
+        c.addView(lp(text("押すと詳しく（2週間・天気概況・解説資料）›", 14, PURPLE, true), 8));
+        c.setOnClickListener(v -> open("outlook"));
+        return c;
+    }
+    // 週間の1日分：日付・天気・降水確率・気温を横に並べる
+    View weekRow(Outlook.Week w, int i) {
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        boolean wkend = Tenki.fmt("E", w.days[i]).matches("土|日");
+        row.addView(text(Tenki.fmt("d日(E)", w.days[i]), 15, wkend ? 0xFFC62828 : INK, true), new LinearLayout.LayoutParams(dp(74), -2));
+        String code = w.codes[i];
+        int col = code.startsWith("1") ? 0xFFE08600 : code.startsWith("3") ? 0xFF1565C0 : code.startsWith("4") ? 0xFF5E35B1 : 0xFF616161;
+        row.addView(text(Outlook.telop(code), 15, col, true), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(text(w.pops[i].isEmpty() ? "－" : w.pops[i] + "%", 15, INK, false), new LinearLayout.LayoutParams(dp(48), -2));
+        row.addView(text((w.tmin[i].isEmpty() ? "－" : w.tmin[i]) + "/" + (w.tmax[i].isEmpty() ? "－" : w.tmax[i]) + "℃", 15, INK, false), new LinearLayout.LayoutParams(dp(64), -2));
+        return row;
+    }
+    void outlookScreen(TenkiData.Data d) {
+        TextView back = text("‹ 一覧へ戻る", 17, PURPLE, true); back.setPadding(0, dp(4), 0, dp(10));
+        back.setOnClickListener(v -> onBackPressed());
+        box.addView(back);
+        box.addView(text("この先の天気", 24, PURPLE, true));
+        StringBuilder sb = new StringBuilder();
+        Outlook.text(sb, d.pb, d.wk, d.tw, d.ov);
+        box.addView(sectioned(sb.toString()), gap(10));
+        box.addView(lp(button("2週間気温予報のページ（気象庁）を開く", v -> openMap(Outlook.TWOWEEK_PAGE)), 12));
+        box.addView(lp(button("週間天気予報解説資料（気象庁・PDF）を開く", v -> openMap(Outlook.WEEK_PDF)), 8));
+        box.addView(lp(text("週間天気予報の気温は甲府、2週間気温予報も甲府だけです（河口湖の2週間気温予報は気象庁にありません）。信頼度は3日目以降の雨の有無の予報の確かさで、A＝確度が高い・B＝確度がやや高い・C＝確度がやや低い（気象庁の説明）。週間の解説は全国向けの資料（PDF）です。", 13, QUIET, false), 10));
     }
 
     // ===== ボタン =====
@@ -529,7 +581,9 @@ public class TenkiActivity extends Activity {
         rx.execute(() -> {
             String err = null;
             try {
-                java.util.List<Radar.Frame> rf = Radar.rainFrames(TenkiData.get(Radar.N1), TenkiData.get(Radar.N2));
+                String ras = null;
+                try { ras = TenkiData.get(Radar.RASRF_TIMES); } catch (Exception e) { Log.w(TAG, "レーダー|今後の雨が読めなかった|" + e); }
+                java.util.List<Radar.Frame> rf = Radar.rainFrames(TenkiData.get(Radar.N1), TenkiData.get(Radar.N2), ras);
                 java.util.List<Radar.Frame> sf = Radar.snowFrames(TenkiData.get(Radar.SNOW_TIMES), now);
                 // 雨：一番新しい実況と、その先1時間の予報
                 Radar.Frame cur = null; for (Radar.Frame f : rf) if (!f.future) cur = f;
@@ -538,7 +592,7 @@ public class TenkiActivity extends Activity {
                     double[] ll = Radar.mark(m);
                     int c0 = cur == null ? -2 : Radar.at(cur, false, ll[0], ll[1]), mx = c0; long mt = cur == null ? 0 : cur.ms;
                     if (cur != null) Log.i(TAG, "レーダー点|雨|" + m + "|" + cur.base + "/" + cur.valid + "|" + c0);
-                    for (Radar.Frame f : rf) if (f.future) { int c = Radar.at(f, false, ll[0], ll[1]); Log.i(TAG, "レーダー点|雨|" + m + "|" + f.base + "/" + f.valid + "|" + c); if (c > mx) { mx = c; mt = f.ms; } }
+                    for (Radar.Frame f : rf) if (f.future) { int c = Radar.at(f, false, ll[0], ll[1]); Log.i(TAG, "レーダー点|雨|" + m + "|" + f.key() + "/" + f.valid + "|" + c); if (c > mx) { mx = c; mt = f.ms; } }
                     rr.put(m, new int[]{c0, mx}); rra.put(m, mt);
                     Log.i(TAG, "レーダー|雨|" + m + "|" + (cur == null ? "" : cur.base + "/" + cur.valid) + "|" + c0 + "|" + mx + "|" + mt);
                 }
@@ -598,7 +652,12 @@ public class TenkiActivity extends Activity {
     String frameLabel(Radar.Frame f) { return frameLabel(f, showSnow); }
     String frameLabel(Radar.Frame f, boolean showSnow) {
         if (f == null) return "まだ読めていません";
-        return Tenki.fmt("d日 H時mm分", f.ms) + (showSnow ? (f.future ? "の予想" : "の解析") : (f.future ? "の予報" : "の実況"));
+        return Tenki.fmt("d日 H時mm分", f.ms) + (showSnow ? (f.future ? "の予想" : "の解析") : f.rasrf ? "までの1時間雨量の予報（今後の雨）" : (f.future ? "の予報" : "の実況"));
+    }
+    // 雨の予報が何時間先まであるか（今の実況から、一番先の予報まで）
+    long rainHours() {
+        Radar.Frame c = curFrame(false); if (c == null || rainF == null || rainF.isEmpty()) return 1;
+        return Math.max(1, Math.round((rainF.get(rainF.size() - 1).ms - c.ms) / 3600_000.0));
     }
     String rainText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.RAIN_LABEL[c] + (Radar.RAIN_WORD[c].isEmpty() ? "" : "（" + Radar.RAIN_WORD[c] + "）"); }
     String snowText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.SNOW_LABEL[c]; }
@@ -656,7 +715,7 @@ public class TenkiActivity extends Activity {
         // ルート上の4か所の値
         Map<String, int[]> rd = showSnow ? readSnow : readRain; Map<String, Long> ra = showSnow ? readSnowAt : readRainAt;
         if (!rd.isEmpty()) {
-            below.addView(lp(text(showSnow ? "ルート上の積雪（今 → 6時間先までで一番深い）" : "ルート上の雨（今 → 1時間先までで一番強い）", 14, PURPLE, true), 6));
+            below.addView(lp(text(showSnow ? "ルート上の積雪（今 → 6時間先までで一番深い）" : "ルート上の雨（今 → " + rainHours() + "時間先までで一番強い）", 14, PURPLE, true), 6));
             for (String m : Radar.ROUTE_MARKS) {
                 int[] v = rd.get(m); if (v == null) continue;
                 String now = showSnow ? snowText(v[0]) : rainText(v[0]), mx = showSnow ? snowText(v[1]) : rainText(v[1]);
@@ -688,7 +747,7 @@ public class TenkiActivity extends Activity {
         back.setOnClickListener(v -> onBackPressed());
         box.addView(back);
         box.addView(radarCard(true, -1));
-        box.addView(lp(text("雨雲：気象庁「雨雲の動き」（5分ごとの実況と1時間先までの予報）を10分おきに表示。\n積雪：気象庁「今後の雪」（1時間ごとの解析と6時間先までの予想）。\n点の位置は約1kmの目安です。地図は国土地理院の淡色地図。", 13, QUIET, false), 10));
+        box.addView(lp(text("雨雲：気象庁「雨雲の動き」（5分ごとの実況と1時間先までの予報）を10分おきに表示。その先は気象庁「今後の雨」（1時間雨量の予報）で15時間先まで1時間ごと。\n積雪：気象庁「今後の雪」（1時間ごとの解析と6時間先までの予想）。\n点の位置は約1kmの目安です。地図は国土地理院の淡色地図。", 13, QUIET, false), 10));
     }
 
     // ===== 設定（朝の知らせ） =====
@@ -744,7 +803,9 @@ public class TenkiActivity extends Activity {
         sb.append("\n■ 御坂峠ルート（国道137号・新御坂トンネル）\n");
         routeText(sb, d);
         for (String[] pl : Tenki.PLACES) { sb.append("\n■ ").append(pl[0]).append("（").append(pl[1]).append("）\n"); placeText(sb, d, pl); }
-        sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）\n");
+        sb.append("\n■ この先の天気\n");
+        Outlook.text(sb, d.pb, d.wk, d.tw, d.ov);
+        sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス・早期注意情報・週間天気予報・2週間気温予報・天気概況）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）\n");
         return sb.toString();
     }
     void routeText(StringBuilder sb, TenkiData.Data d) { routeText(sb, d, true); }
