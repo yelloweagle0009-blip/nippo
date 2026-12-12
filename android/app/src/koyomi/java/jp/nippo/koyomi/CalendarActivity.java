@@ -250,11 +250,20 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
             fortune.setTextColor(Ui.PRIMARY);
         } else {
             Awase.Result a = Awase.of(ch, d);
-            fortune.setText("ズバリ×あなた " + Awase.stars(a.stars) + "　運勢" + Shichu.MARK[a.daily[1]] + "・" + Shichu.TSUHEN[a.daily[0]] + " ›");
-            fortune.setTextColor(FortuneActivity.MARK_COLOR[a.daily[1]]);
+            Shichu.Judge jg = Shichu.judge(ch, d);
+            fortune.setText("ズバリ×あなた " + Awase.stars(a.stars) + "　運勢 " + jg.level() + "・" + Shichu.TSUHEN[jg.tsuhen] + " ›");
+            fortune.setTextColor(FortuneActivity.LEVEL_COLOR[jg.score + 2]);
         }
         moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
+        // この日の体感（今日まで）：○△× を押して記録 → 「合う占いを調べる」で占いごとの一致を比べる
+        if (d <= EventRepo.today()) {
+            TextView fh = Ui.bold(this, "この日の体感（記録 " + Store.feels(this).size() + "日・合う占いを調べる ›）", 14, Ui.PRIMARY);
+            fh.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 4));
+            fh.setOnClickListener(v -> MatchActivity.open(this));
+            dayList.addView(fh);
+            dayList.addView(MatchActivity.feelButtons(this, d, this::showDay));
+        }
         // この日だけのアラーム（日付を決めた1回だけ）があれば、時刻を並べる（押すとアラームの一覧）
         List<Alarm> dated = new ArrayList<>();
         for (Alarm al : Store.alarms(this)) if (al.enabled && al.days == 0 && al.date == d) dated.add(al);
