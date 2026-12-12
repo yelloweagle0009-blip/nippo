@@ -218,15 +218,17 @@ has_scroll "${SATM}月${SATDAY}日（土）だけ鳴らす" || ng "作る画面�
 has_scroll "日付を決めた1回だけ：${SATM}月${SATDAY}日（土） 6:00 に鳴ります" || ng "作る画面に「日付を決めた1回だけ：${SATM}月${SATDAY}日（土） 6:00 に鳴ります」が出ない"
 tap "^保存" || ng "この日だけのアラームの「保存」が押せない"
 sleep 2
+# 保存するとカレンダーに戻るので、アラームの一覧を開いて確かめる
+tap "\|アラーム$"; sleep 2
 shot 11c-dated-list
-has "${SATM}/${SATDAY}\(土\)だけ" || ng "アラームの一覧に「${SATM}/${SATDAY}(土)だけ」が出ない"
+has_scroll "${SATM}/${SATDAY}\(土\)だけ" || ng "アラームの一覧に「${SATM}/${SATDAY}(土)だけ」が出ない"
 adb shell dumpsys alarm | tr -d '\r' > out/dumpsys-alarm-dated.txt
 grep -E "$SATISO 06:00" out/dumpsys-alarm-dated.txt | head -3
 grep -qE "$SATISO 06:00" out/dumpsys-alarm-dated.txt && echo "OK Android の目覚ましに $SATISO 6:00 で登録された" || ng "Android の目覚ましに $SATISO 6:00 が登録されていない"
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $SAT
 sleep 2
 shot 11d-dated-day
-has "この日だけのアラーム：6:00" || ng "カレンダーの${SATM}/${SATDAY}に「この日だけのアラーム：6:00」が出ない"
+has_scroll "この日だけのアラーム：6:00" || ng "カレンダーの${SATM}/${SATDAY}に「この日だけのアラーム：6:00」が出ない"
 # 消す
 tap "\|アラーム$"; sleep 2
 tap "${SATM}/${SATDAY}\(土\)だけ" || ng "一覧の「この日だけ」のアラームが開けない"
@@ -234,8 +236,7 @@ sleep 2
 tap "^消す\\|" && sleep 1 && tap "^消す\\|"
 sleep 2
 has "${SATM}/${SATDAY}\(土\)だけ" && ng "この日だけのアラームを消せない"
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
-sleep 1
+# ここはアラームの一覧のまま（次の 5) は一覧から「月〜金」を開く）
 
 # 5) 試しに鳴らす → 鳴っている画面 → 止める
 tap "月〜金" || ng "アラームを開けない"
