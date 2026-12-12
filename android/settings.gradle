@@ -1,4 +1,6 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+// Maven Central が GitHub の作業場所からの取りに「429（多すぎる）」を返して組み立てが止まることがあるので（2026-12-12）、
+// Google が置いている Maven Central の写し（https://maven-central.storage-download.googleapis.com/maven2/）を先に見る
+pluginManagement { repositories { google(); maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral() } }
 rootProject.name = "nippo"
 include ':app'
