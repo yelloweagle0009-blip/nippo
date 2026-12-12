@@ -375,6 +375,7 @@ public class TenkiActivity extends Activity {
             if (!pth.isEmpty()) r.paths.add(pth);
         }
         java.util.List<RoadRow> out = new java.util.ArrayList<>(m.values());
+        for (RoadRow r : out) { double[] q = Tenki.snap(r.paths, r.lat, r.lng); r.lat = q[0]; r.lng = q[1]; }   // 目印を道の上に
         for (int i = 0; i < out.size(); i++) out.get(i).no = i + 1;
         return out;
     }

@@ -265,6 +265,21 @@ public class Tenki {
     static String gmapUrl(double lat, double lng) {
         return String.format(java.util.Locale.US, "https://www.google.com/maps/search/?api=1&query=%.5f,%.5f", lat, lng);
     }
+    // 目印を道の上に寄せる：県のデータの目印（icon）は道から外れて湖の上などに置かれていることがある（2026-12-12、県道707号 id 9150 の目印が
+    //  河口湖大橋の横の湖の上だった）。区間の線のうち目印に一番近い点（線分の上に垂線を下ろした所）を返す。線が無ければ目印のまま
+    static double[] snap(List<List<double[]>> paths, double lat, double lng) {
+        if (Double.isNaN(lat) || Double.isNaN(lng)) return new double[]{lat, lng};
+        double k = Math.cos(Math.toRadians(lat)), best = Double.MAX_VALUE; double[] out = {lat, lng};
+        for (List<double[]> p : paths) for (int i = 0; i < p.size(); i++) {
+            double[] a = p.get(i), b = i + 1 < p.size() ? p.get(i + 1) : a;
+            double ax = a[1] * k, ay = a[0], bx = b[1] * k, by = b[0], px = lng * k, py = lat;
+            double dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+            double t = L == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L));
+            double qx = ax + t * dx, qy = ay + t * dy, d = (px - qx) * (px - qx) + (py - qy) * (py - qy);
+            if (d < best) { best = d; out = new double[]{qy, qx / k}; }
+        }
+        return out;
+    }
     // 線の真ん中あたりの点（線が無ければ null）
     static double[] mid(List<double[]> path) { return path.isEmpty() ? null : path.get(path.size() / 2); }
     static final String[] SNOW_WORDS = {"雪", "凍結", "積雪", "チェーン", "スタッドレス"};
