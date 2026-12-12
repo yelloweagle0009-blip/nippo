@@ -107,7 +107,7 @@ for d in DIRS:
         f = a[k]
         if abs(float(f[1]) - e['c'][0]) > 1e-6 or abs(float(f[2]) - e['c'][1]) > 1e-6: good = False; print(f'   {d}：{k[:30]} の目印 {f[1]},{f[2]} ≠ {e["c"]}')
         if int(f[3]) != len(e['paths']): good = False; print(f'   {d}：{k[:30]} の線の本数 {f[3]} ≠ {len(e["paths"])}')
-        if f[4] != e['color']: good = False; print(f'   {d}：{k[:30]} の色 {f[4]} ≠ {e["color"]}')
+        if f[4][-6:].lower() != e['color']:   # アプリのログは ff（不透明）付きの8けた good = False; print(f'   {d}：{k[:30]} の色 {f[4]} ≠ {e["color"]}')
         no = f[0]
         al = [x for x in lines if x[0] == no]
         for x, pth in zip(al, e['paths']):
@@ -149,7 +149,7 @@ if app and matched:
             lat, lng = float(f[1]), float(f[2])
             X = x1 + (px(lng, z) - px(Wl, z)) * k; Y = y1 + (py(lat, z) - py(N, z)) * k
             if not (x1 + 14 * dens < X < x2 - 14 * dens and y1 + 14 * dens < Y < min(y2, H) - 14 * dens): print(f'    {f[0]}番は写真の範囲の外'); continue
-            want = tuple(int(f[4][i:i + 2], 16) for i in (0, 2, 4))
+            want = tuple(int(f[4][-6:][i:i + 2], 16) for i in (0, 2, 4))
             # 丸の中で、数字の白にかからない所（中心から左右に 7dp）
             got = [im.getpixel((int(X + s * 7 * dens), int(Y))) for s in (-1, 1)]
             close = [max(abs(a - b) for a, b in zip(g, want)) <= 40 for g in got]
