@@ -172,6 +172,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     @Override
     protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
+        setIntent(in);   // 後から getIntent() で読むもの（試験の test_ads など）も新しい方にする
         if (in.hasExtra(EXTRA_DAY)) {
             selected = in.getIntExtra(EXTRA_DAY, EventRepo.today());
             int[] d = Koyomi.ymd(selected);
