@@ -21,6 +21,9 @@ public class RadarView extends View {
     final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
     final java.io.File cacheDir;
     Runnable onNeed;   // 足りない画像があるとき、読みに行ってもらう
+    // 道路規制の地図：番号・区間の線・目印の点・色（赤＝今かかっている、橙＝これから、灰＝終わったはず）。roads が null でなければ雨雲・雪は描かず凡例も出さない
+    static class Pin { int no; java.util.List<double[]> path; double lat, lng; int color; }
+    java.util.List<Pin> roads;
 
     public RadarView(Context c) {
         super(c);
@@ -30,11 +33,12 @@ public class RadarView extends View {
     }
     float dp(float v) { return v * getResources().getDisplayMetrics().density; }
     static final float LEGEND = 30;   // 凡例の帯の高さ（dp）
+    float legend() { return roads != null ? 0 : dp(LEGEND); }
 
     @Override protected void onMeasure(int w, int h) {
         int W = MeasureSpec.getSize(w);
         double gw = Radar.px(view.e, view.z) - Radar.px(view.w, view.z), gh = Radar.py(view.s, view.z) - Radar.py(view.n, view.z);
-        setMeasuredDimension(W, (int) (W * gh / gw + dp(LEGEND)));   // 地図の下に凡例の帯
+        setMeasuredDimension(W, (int) (W * gh / gw + legend()));   // 地図の下に凡例の帯（道路規制の地図には無い）
     }
 
     // 今の表示に要る画像の URL（下の地図と、雨雲または雪）
@@ -43,7 +47,7 @@ public class RadarView extends View {
         int z = view.z;
         double x0 = Radar.px(view.w, z), x1 = Radar.px(view.e, z), y0 = Radar.py(view.n, z), y1 = Radar.py(view.s, z);
         for (int tx = (int) (x0 / 256); tx <= (int) (x1 / 256); tx++) for (int ty = (int) (y0 / 256); ty <= (int) (y1 / 256); ty++) out.add(Radar.baseUrl(z, tx, ty));
-        if (frame != null) {
+        if (frame != null && roads == null) {
             int zr = Math.min(z, Radar.MAX_Z);
             double a0 = Radar.px(view.w, zr), a1 = Radar.px(view.e, zr), b0 = Radar.py(view.n, zr), b1 = Radar.py(view.s, zr);
             for (int tx = (int) (a0 / 256); tx <= (int) (a1 / 256); tx++) for (int ty = (int) (b0 / 256); ty <= (int) (b1 / 256); ty++)
@@ -53,7 +57,7 @@ public class RadarView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        int W = getWidth(), H = (int) (getHeight() - dp(LEGEND));   // H は地図の高さ（その下が凡例）
+        int W = getWidth(), H = (int) (getHeight() - legend());   // H は地図の高さ（その下が凡例）
         c.drawColor(0xFFEDEBF0);
         c.save(); c.clipRect(0, 0, W, H);
         boolean missing = false;
@@ -68,7 +72,7 @@ public class RadarView extends View {
             p.setAlpha(255); c.drawBitmap(b, null, new RectF(L, T, L + 256 * k, T + 256 * k), p);
         }
         // 雨雲・雪（z=10 の画像を、見る範囲の縮尺に合わせて広げる）
-        if (frame != null) {
+        if (frame != null && roads == null) {
             int zr = Math.min(z, Radar.MAX_Z); float f = 1 << (z - zr);
             double a0 = Radar.px(view.w, zr), b0 = Radar.py(view.n, zr);
             for (int tx = (int) (a0 / 256); tx <= (int) (Radar.px(view.e, zr) / 256); tx++) for (int ty = (int) (b0 / 256); ty <= (int) (Radar.py(view.s, zr) / 256); ty++) {
@@ -91,11 +95,36 @@ public class RadarView extends View {
             float tw = txt.measureText(m[0]); float tx = X + dp(8); if (tx + tw > W - dp(4)) tx = X - dp(8) - tw;
             c.drawText(m[0], tx, Y + dp(5), halo); c.drawText(m[0], tx, Y + dp(5), txt);
         }
+        // 道路規制：区間の線（白い縁の太い線）と、番号の丸
+        if (roads != null) {
+            Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG); ln.setStyle(Paint.Style.STROKE); ln.setStrokeCap(Paint.Cap.ROUND); ln.setStrokeJoin(Paint.Join.ROUND);
+            for (Pin pn : roads) {
+                if (pn.path == null || pn.path.size() < 2) continue;
+                android.graphics.Path path = new android.graphics.Path();
+                for (int i = 0; i < pn.path.size(); i++) {
+                    double[] q = pn.path.get(i);
+                    float X = (float) ((Radar.px(q[1], z) - x0) * k), Y = (float) ((Radar.py(q[0], z) - y0) * k);
+                    if (i == 0) path.moveTo(X, Y); else path.lineTo(X, Y);
+                }
+                ln.setColor(Color.WHITE); ln.setStrokeWidth(dp(9)); c.drawPath(path, ln);
+                ln.setColor(pn.color); ln.setStrokeWidth(dp(5)); c.drawPath(path, ln);
+            }
+            Paint num = new Paint(Paint.ANTI_ALIAS_FLAG); num.setTypeface(Typeface.DEFAULT_BOLD); num.setColor(Color.WHITE); num.setTextSize(dp(13)); num.setTextAlign(Paint.Align.CENTER);
+            for (Pin pn : roads) {
+                if (Double.isNaN(pn.lat)) continue;
+                float X = (float) ((Radar.px(pn.lng, z) - x0) * k), Y = (float) ((Radar.py(pn.lat, z) - y0) * k);
+                p.setAlpha(255); p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.WHITE); c.drawCircle(X, Y, dp(12), p);
+                p.setColor(pn.color); c.drawCircle(X, Y, dp(10), p);
+                c.drawText(String.valueOf(pn.no), X, Y + dp(4.5f), num);
+            }
+        }
         // 出典（左下）
         txt.setTextSize(dp(10)); halo.setTextSize(dp(10)); halo.setStrokeWidth(dp(3));
-        String src = "出典：気象庁・地理院タイル（加工して表示）";
+        String src = roads != null ? "出典：山梨県道路規制情報・JARTIC・地理院タイル（加工して表示）" : "出典：気象庁・地理院タイル（加工して表示）";
         c.drawText(src, dp(6), H - dp(6), halo); c.drawText(src, dp(6), H - dp(6), txt);
         c.restore();
+        if (roads != null) { if (missing && onNeed != null) onNeed.run(); return; }
         // 凡例（地図の下の帯。弱い→強いの順に左から）
         int[] rgb = snow ? Radar.SNOW_RGB : Radar.RAIN_RGB; String[] cat = snow ? Radar.SNOW_CAT : Radar.RAIN_CAT;
         float top = H, bw = (float) W / rgb.length;

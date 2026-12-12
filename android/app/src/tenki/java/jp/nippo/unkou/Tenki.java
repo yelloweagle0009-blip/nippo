@@ -225,7 +225,48 @@ public class Tenki {
     static class Road { long updated; List<String> items = new ArrayList<>(); List<RoadItem> list = new ArrayList<>(); int total; }
     // 規制1件。start・end は UNIX 秒×1000（kisei_data.json の start_time・end_time。end が空なら 0）
     //  2026-12-10 に実物で確かめた：富士山マラソンの県道707号は start_time が 12/13 9:00、end_time が 10:10 で、内容の「（09:00～10:10）」と同じ
-    static class RoadItem { String rosen, naiyou, line; long start, end; boolean snow; }
+    static class RoadItem { String rosen, naiyou, line; long start, end; boolean snow; double lat = Double.NaN, lng = Double.NaN; List<double[]> path = new ArrayList<>(); }
+    // 規制の区間の線：kisei_data.json の epl は、Google の「エンコード済みポリライン」を Base64 にしたもの
+    //  （2026-12-12 に実物で確かめた：県道707号 id 9152 の epl をほどくと14点で、最初の点と最後の点が start・end の座標と一致）
+    static List<double[]> epl(String b64) {
+        List<double[]> out = new ArrayList<>();
+        if (b64 == null || b64.isEmpty()) return out;
+        String s;
+        try { s = new String(b64dec(b64), "US-ASCII"); } catch (Exception e) { return out; }
+        int i = 0, lat = 0, lng = 0;
+        try {
+            while (i < s.length()) {
+                int[] v = new int[2];
+                for (int k = 0; k < 2; k++) {
+                    int r = 0, sh = 0, b;
+                    do { b = s.charAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+                    v[k] = (r & 1) != 0 ? ~(r >> 1) : (r >> 1);
+                }
+                lat += v[0]; lng += v[1];
+                out.add(new double[]{lat / 1e5, lng / 1e5});
+            }
+        } catch (Exception e) { /* 途中で切れていたら、そこまで */ }
+        return out;
+    }
+    // Base64（Android 7 でも動くよう自分で書く。java.util.Base64 は Android 8 から）
+    static byte[] b64dec(String s) {
+        String A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        int buf = 0, n = 0;
+        for (char c : s.toCharArray()) {
+            int v = A.indexOf(c == '-' ? '+' : c == '_' ? '/' : c);
+            if (v < 0) continue;
+            buf = (buf << 6) | v; n += 6;
+            if (n >= 8) { n -= 8; o.write((buf >> n) & 0xff); }
+        }
+        return o.toByteArray();
+    }
+    // Google マップで、その場所を開く（アプリが入っていれば Google マップのアプリで開く）
+    static String gmapUrl(double lat, double lng) {
+        return String.format(java.util.Locale.US, "https://www.google.com/maps/search/?api=1&query=%.5f,%.5f", lat, lng);
+    }
+    // 線の真ん中あたりの点（線が無ければ null）
+    static double[] mid(List<double[]> path) { return path.isEmpty() ? null : path.get(path.size() / 2); }
     static final String[] SNOW_WORDS = {"雪", "凍結", "積雪", "チェーン", "スタッドレス"};
     static String kubunName(String k) {
         switch (k) { case "11": return "災害"; case "12": return "工事"; case "13": return "雨量規制"; case "14": return "冬期閉鎖"; case "15": return "イベント"; case "16": return "その他"; }
@@ -252,6 +293,11 @@ public class Tenki {
             r.items.add(s.toString());
             RoadItem ri = new RoadItem(); ri.rosen = rosen; ri.naiyou = naiyou; ri.line = s.toString(); ri.snow = snow;
             ri.start = (long) (num(x.optString("start_time")) * 1000); ri.end = (long) (num(x.optString("end_time")) * 1000);
+            ri.path = epl(x.optString("epl"));
+            JSONArray icon = x.optJSONArray("icon");   // 県の地図で目印を置いている所
+            if (icon != null && icon.length() == 2) { ri.lat = icon.optDouble(0); ri.lng = icon.optDouble(1); }
+            else if (!ri.path.isEmpty()) { double[] m = mid(ri.path); ri.lat = m[0]; ri.lng = m[1]; }
+            else { ri.lat = lat; ri.lng = lng; }
             if (ri.start < 0) ri.start = 0; if (ri.end < 0) ri.end = 0;
             r.list.add(ri);
         }
@@ -281,7 +327,7 @@ public class Tenki {
 
     // ===== 道路交通情報（JARTIC、山梨県の一般道） =====
     //  拾うもの：正式ルートの道（ROUTE_WORDS）で、位置がルートの範囲（routeArea）にあるもの
-    static class Jartic { long time; List<String> items = new ArrayList<>(); int total; }
+    static class Jartic { long time; List<String> items = new ArrayList<>(); List<List<double[]>> paths = new ArrayList<>(); int total; }
     static Jartic jartic(String offer, String body) throws Exception {
         Jartic r = new Jartic();
         JSONArray d = new JSONObject(offer).getJSONArray("D");
@@ -301,6 +347,16 @@ public class Tenki {
                 if (routeOk(road, pt.optDouble(1), pt.optDouble(0))) area = true;
             }
             if (!(routeName(road) && area)) continue;
+            // 区間の線（geometry の MultiLineString。座標は 経度,緯度 の順）
+            List<double[]> path = new ArrayList<>();
+            JSONObject g = fs.getJSONObject(i).optJSONObject("geometry");
+            JSONArray ls = g == null ? null : g.optJSONArray("coordinates");
+            if (ls != null) for (int a = 0; a < ls.length(); a++) {
+                JSONArray line = ls.optJSONArray(a); if (line == null) continue;
+                for (int b = 0; b < line.length(); b++) { JSONArray pt = line.optJSONArray(b); if (pt != null) path.add(new double[]{pt.optDouble(1), pt.optDouble(0)}); }
+            }
+            if (path.isEmpty() && pts != null) for (int k = 0; k < pts.length(); k++) { JSONArray pt = pts.optJSONArray(k); if (pt != null) path.add(new double[]{pt.optDouble(1), pt.optDouble(0)}); }
+            r.paths.add(path);
             r.items.add(road.replace("　", " ") + "：" + rd + "（" + p.optString("c") + "・" + p.optString("d") + "）" + p.optString("i"));
         }
         return r;

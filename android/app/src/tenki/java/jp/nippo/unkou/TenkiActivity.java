@@ -63,6 +63,7 @@ public class TenkiActivity extends Activity {
     final Handler h = new Handler(Looper.getMainLooper());
     final ExecutorService ex = Executors.newSingleThreadExecutor();
     boolean visible;
+    boolean testRoadTop;
     TenkiData td;
 
     int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
@@ -77,6 +78,7 @@ public class TenkiActivity extends Activity {
             detail = getIntent().getStringExtra("open");   // 試験で詳しい画面を開くため（"route"・"radar"・"settings" か地点の名前）
             if ("snow".equals(getIntent().getStringExtra("layer"))) showSnow = true;
             if ("route".equals(getIntent().getStringExtra("view"))) radarView = Radar.ROUTE;
+            testRoadTop = getIntent().getBooleanExtra("test_road_top", false);
         }
         // 試験用：朝の知らせを入れて時刻を決める（分で渡す。例 390＝6:30）
         if (getIntent() != null && getIntent().hasExtra("test_morning_min"))
@@ -95,6 +97,8 @@ public class TenkiActivity extends Activity {
         Intent it = getIntent();
         // 試験用：朝の知らせを今すぐ出す／小窓の中身を作って文字をログに出す
         if (it != null && it.getBooleanExtra("test_notify", false)) { it.removeExtra("test_notify"); ex.execute(() -> Log.i(TAG, "知らせの試験：" + Morning.run(this, true))); }
+        // 試験用：道路規制の n 番目の「Googleマップで見る」を押したのと同じことをする（開いた先をログで確かめる）
+        if (it != null && it.hasExtra("test_gmap")) { int k = it.getIntExtra("test_gmap", 1); it.removeExtra("test_gmap"); ex.execute(() -> { TenkiData.Data dd = td.loadAll(); h.post(() -> { for (RoadRow r : roadRows(dd)) if (r.no == k && !Double.isNaN(r.lat)) openMap(Tenki.gmapUrl(r.lat, r.lng)); }); }); }
         if (it != null && it.hasExtra("test_x")) { int k = it.getIntExtra("test_x", 0); it.removeExtra("test_x"); openX(X_LINKS[k]); }
         if (it != null && it.getBooleanExtra("test_widget", false)) { it.removeExtra("test_widget"); ex.execute(() -> { TenkiData.Data d = td.loadAll(); h.post(() -> logWidget(d)); }); }
     }
@@ -189,8 +193,9 @@ public class TenkiActivity extends Activity {
         card.setOnClickListener(v -> open("route"));
         box.addView(card, gap(14));
 
-        // 雨雲レーダー（小さく。押すと大きい画面）
-        box.addView(radarCard(false), gap(10));
+        // 雨雲レーダーと雪の分布図（積雪の深さ）。どちらも小さく、押すと大きい画面
+        box.addView(radarCard(false, 0), gap(10));
+        box.addView(radarCard(false, 1), gap(10));
 
         // 8か所（積地・卸地を先に、次にふだん寄る所）
         String[] order = {"積地", "卸地", "KFKマシンセンター", "国母パナソニック", "車庫", "会社", "自宅", "実家"};
@@ -319,8 +324,7 @@ public class TenkiActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         if ("route".equals(what)) {
             j = d.route; title = "御坂峠ルート";
-            routeText(sb, d);
-            sb.append("\n雪の分布図（気象庁「今後の雪」）は、まだこのアプリに入っていません。峠の雪は河口湖のアメダスと予報で見てください。\n");
+            routeText(sb, d, false);   // 道路規制は文字ではなく地図のカードで出す（下）
         } else if (d.place.containsKey(what)) {
             j = d.place.get(what); title = what;
             for (String[] pl : Tenki.PLACES) if (pl[0].equals(what)) { title = pl[0] + "（" + pl[1] + "）"; placeText(sb, d, pl); }
@@ -336,7 +340,114 @@ public class TenkiActivity extends Activity {
         if (all.isEmpty()) rs.addView(text("当てはまる規制・警報・雪はありません", 16, INK, false));
         for (String s : all) rs.addView(text("・" + s, 16, j.red.contains(s) ? LV_COLOR[Tenki.RED] : INK, j.red.contains(s)));
         box.addView(rs, gap(10));
+        if ("route".equals(what)) {
+            View rc = roadCard(d);
+            box.addView(rc, gap(10));                                // 道路規制を地図で
+            if (testRoadTop) { testRoadTop = false; h.postDelayed(() -> sv.scrollTo(0, rc.getTop()), 300); }   // 試験用：地図が画面の一番上に来るように動かす
+            box.addView(radarCard(false, 1, Radar.ROUTE), gap(10));  // 雪の分布図（峠のまわりを大きく）
+        }
         box.addView(sectioned(sb.toString()), gap(10));
+    }
+
+    // ===== 道路規制の地図（山梨県・JARTIC）。同じ中身の規制は1つの番号にまとめ、区間の線と番号の丸を地図に描く。番号ごとに Google マップで開くボタン =====
+    static class RoadRow { int no; String text, state; int color; double lat = Double.NaN, lng = Double.NaN; java.util.List<java.util.List<double[]>> paths = new java.util.ArrayList<>(); }
+    java.util.List<RoadRow> roadRows(TenkiData.Data d) {
+        java.util.LinkedHashMap<String, RoadRow> m = new java.util.LinkedHashMap<>();
+        if (d.rd != null) for (Tenki.RoadItem ri : d.rd.list) {
+            RoadRow r = m.get(ri.line);
+            if (r == null) {
+                r = new RoadRow(); r.text = "山梨県：" + ri.line; r.state = Tenki.roadState(ri, d.now);
+                boolean ended = ri.end > 0 && ri.end <= d.now, later = ri.start > d.now;
+                r.color = ended ? 0xFF8A8A8A : later ? 0xFFE08600 : 0xFFD32F2F;
+                r.lat = ri.lat; r.lng = ri.lng; m.put(ri.line, r);
+            }
+            if (!ri.path.isEmpty()) r.paths.add(ri.path);
+        }
+        if (d.jt != null) for (int i = 0; i < d.jt.items.size(); i++) {
+            String t = d.jt.items.get(i);
+            RoadRow r = m.get(t);
+            java.util.List<double[]> pth = i < d.jt.paths.size() ? d.jt.paths.get(i) : new java.util.ArrayList<>();
+            if (r == null) {
+                r = new RoadRow(); r.text = "JARTIC：" + t; r.state = ""; r.color = 0xFFD32F2F;
+                double[] mm = Tenki.mid(pth); if (mm != null) { r.lat = mm[0]; r.lng = mm[1]; }
+                m.put(t, r);
+            }
+            if (!pth.isEmpty()) r.paths.add(pth);
+        }
+        java.util.List<RoadRow> out = new java.util.ArrayList<>(m.values());
+        for (int i = 0; i < out.size(); i++) out.get(i).no = i + 1;
+        return out;
+    }
+    View roadCard(TenkiData.Data d) {
+        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(0xFFFFFFFF, 16)); card.setElevation(dp(2)); card.setClipToOutline(true);
+        LinearLayout in = new LinearLayout(this); in.setOrientation(LinearLayout.VERTICAL); in.setPadding(dp(14), dp(10), dp(14), dp(6));
+        in.addView(text("道路規制の地図（正式ルートのまわり）", 17, PURPLE, true));
+        String times = "山梨県 " + (d.rd == null ? "まだ読めていません" : when(d.rd.updated) + "更新" + stale("rd", d.rd.updated))
+                + "／JARTIC " + (d.jt == null ? "まだ読めていません" : when(d.jt.time) + "現在" + stale("jt", d.jt.time));
+        in.addView(text(times, 13, QUIET, false));
+        card.addView(in);
+        java.util.List<RoadRow> rows = roadRows(d);
+        RadarView map = new RadarView(this);
+        map.view = fitView(rows); map.snow = false; map.frame = null; map.roads = new java.util.ArrayList<>();
+        Log.i(TAG, "道路地図の範囲|" + map.view.z + "|" + map.view.n + "|" + map.view.s + "|" + map.view.w + "|" + map.view.e);
+        for (RoadRow r : rows) {
+            boolean first = true;
+            for (java.util.List<double[]> pth : r.paths) {
+                RadarView.Pin pn = new RadarView.Pin(); pn.no = r.no; pn.path = pth; pn.color = r.color;
+                pn.lat = first ? r.lat : Double.NaN; pn.lng = r.lng; first = false;
+                map.roads.add(pn);
+            }
+            if (r.paths.isEmpty()) { RadarView.Pin pn = new RadarView.Pin(); pn.no = r.no; pn.lat = r.lat; pn.lng = r.lng; pn.color = r.color; map.roads.add(pn); }
+            Log.i(TAG, "道路地図|" + r.no + "|" + r.lat + "|" + r.lng + "|" + r.paths.size() + "|" + Integer.toHexString(r.color) + "|" + r.text);
+            for (java.util.List<double[]> pth : r.paths) if (!pth.isEmpty())
+                Log.i(TAG, "道路線|" + r.no + "|" + pth.size() + "|" + pth.get(0)[0] + "," + pth.get(0)[1] + "|" + pth.get(pth.size() - 1)[0] + "," + pth.get(pth.size() - 1)[1]);
+        }
+        map.onNeed = () -> need(map);
+        radarViews.add(map);
+        card.addView(map, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout below = new LinearLayout(this); below.setOrientation(LinearLayout.VERTICAL); below.setPadding(dp(14), dp(8), dp(14), dp(12));
+        if (rows.isEmpty()) {
+            int total = d.rd == null ? 0 : d.rd.total, jtTotal = d.jt == null ? 0 : d.jt.total;
+            below.addView(text("正式ルート上の規制と、ルート周辺の雪・凍結の規制：なし（山梨県の規制 全" + total + "件・JARTIC 全" + jtTotal + "件のうち）", 15, INK, false));
+        } else below.addView(text("線と丸の色：赤＝今かかっている　橙＝これから　灰＝終わったはず", 12, QUIET, false));
+        for (RoadRow r : rows) {
+            LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable g = round(0xFFF6F5F8, 12); g.setStroke(dp(1.5f), r.color); row.setBackground(g);
+            row.setPadding(dp(12), dp(8), dp(12), dp(10));
+            TextView t = text(r.no + "　" + r.text + r.state, 15, INK, false); t.setTextIsSelectable(true);
+            row.addView(t);
+            if (!Double.isNaN(r.lat)) {
+                final String u = Tenki.gmapUrl(r.lat, r.lng);
+                row.addView(lp(button("Googleマップで " + r.no + " の場所を見る", v -> openMap(u)), 6));
+            }
+            below.addView(row, gap(8));
+        }
+        card.addView(below);
+        return card;
+    }
+    // 規制がある所に地図を寄せる（全部の区間と目印が入る範囲＋まわり。狭すぎるときは約4km四方まで広げ、縦横は 4:3 にそろえる）。規制が無ければルート全体
+    Radar.View fitView(java.util.List<RoadRow> rows) {
+        double n = -90, s = 90, w = 180, e = -180; boolean any = false;
+        for (RoadRow r : rows) {
+            java.util.List<double[]> pts = new java.util.ArrayList<>();
+            for (java.util.List<double[]> pth : r.paths) pts.addAll(pth);
+            if (!Double.isNaN(r.lat)) pts.add(new double[]{r.lat, r.lng});
+            for (double[] q : pts) { if (Double.isNaN(q[0]) || Double.isNaN(q[1])) continue; any = true; n = Math.max(n, q[0]); s = Math.min(s, q[0]); e = Math.max(e, q[1]); w = Math.min(w, q[1]); }
+        }
+        if (!any) return Radar.ROUTE;
+        double cy = (n + s) / 2, cx = (e + w) / 2;
+        double hy = Math.max((n - s) / 2 * 1.35, 0.018), hx = Math.max((e - w) / 2 * 1.35, 0.022);
+        double kx = Math.cos(Math.toRadians(cy));                       // 経度1度は緯度1度より短い
+        if (hx * kx < hy * 4 / 3) hx = hy * 4 / 3 / kx; else hy = hx * kx * 3 / 4;   // 横:縦 = 4:3
+        int z = 15;
+        while (z > 9 && Radar.px(cx + hx, z) - Radar.px(cx - hx, z) > 900) z--;   // 地図の画像を読みすぎない大きさ
+        return new Radar.View("規制", z, cy + hy, cy - hy, cx - hx, cx + hx);
+    }
+    void openMap(String u) {
+        Log.i(TAG, "地図を開く " + u);
+        try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(u))); }
+        catch (Exception e) { android.widget.Toast.makeText(this, "開けるアプリがありません", android.widget.Toast.LENGTH_SHORT).show(); }
     }
     // 詳しい文字を、見出し（予報・警報・アメダス・道路規制など）ごとのカードに分ける。見出しの「　」より後ろ（発表時刻など）は小さく灰色で出す
     View sectioned(String s) {
@@ -457,13 +568,14 @@ public class TenkiActivity extends Activity {
             }
         });
     }
-    Radar.Frame curFrame() {
+    Radar.Frame curFrame() { return curFrame(showSnow); }
+    Radar.Frame curFrame(boolean showSnow) {
         if (showSnow) return snowF == null || snowIdx < 0 ? null : snowF.get(snowIdx);
         return rainF == null || rainIdx < 0 ? null : rainF.get(rainIdx);
     }
-    RadarView newRadar(Radar.View v) {
+    RadarView newRadar(Radar.View v, boolean snow) {
         RadarView r = new RadarView(this);
-        r.view = v; r.snow = showSnow; r.frame = curFrame();
+        r.view = v; r.snow = snow; r.frame = curFrame(snow);
         r.onNeed = () -> need(r);
         radarViews.add(r);
         return r;
@@ -482,28 +594,33 @@ public class TenkiActivity extends Activity {
             });
         }
     }
-    String frameLabel(Radar.Frame f) {
+    String frameLabel(Radar.Frame f) { return frameLabel(f, showSnow); }
+    String frameLabel(Radar.Frame f, boolean showSnow) {
         if (f == null) return "まだ読めていません";
         return Tenki.fmt("d日 H時mm分", f.ms) + (showSnow ? (f.future ? "の予想" : "の解析") : (f.future ? "の予報" : "の実況"));
     }
     String rainText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.RAIN_LABEL[c] + (Radar.RAIN_WORD[c].isEmpty() ? "" : "（" + Radar.RAIN_WORD[c] + "）"); }
     String snowText(int c) { return c == -2 ? "読めない" : c < 0 ? "なし" : Radar.SNOW_LABEL[c]; }
 
-    // 雨雲（または積雪）のカード。big=true は大きい画面（時間を動かせる）
-    View radarCard(boolean big) {
+    // 雨雲（または積雪）のカード。big=true は大きい画面（時間を動かせる）。mode：0＝雨雲だけ、1＝積雪だけ、-1＝切り替えのボタン付き
+    View radarCard(boolean big, int mode) { return radarCard(big, mode, big ? radarView : Radar.FULL); }
+    View radarCard(boolean big, int mode, Radar.View view) {
+        final boolean showSnow = mode < 0 ? this.showSnow : mode == 1;
         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(round(0xFFFFFFFF, 16)); card.setElevation(dp(2)); card.setClipToOutline(true);
         LinearLayout in = new LinearLayout(this); in.setOrientation(LinearLayout.VERTICAL); in.setPadding(dp(14), dp(10), dp(14), dp(6));
-        // 雨雲／積雪の切り替え
-        LinearLayout tabs = new LinearLayout(this); tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.addView(tab("雨雲レーダー", !showSnow, v -> { showSnow = false; render(); }), new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); tp.leftMargin = dp(6);
-        tabs.addView(tab("積雪の深さ", showSnow, v -> { showSnow = true; render(); }), tp);
-        in.addView(tabs);
-        Radar.Frame f = curFrame();
-        in.addView(lp(text(frameLabel(f) + (radarErr != null ? "　※読めませんでした" : ""), 15, INK, true), 8));
+        if (mode < 0) {
+            // 雨雲／積雪の切り替え
+            LinearLayout tabs = new LinearLayout(this); tabs.setOrientation(LinearLayout.HORIZONTAL);
+            tabs.addView(tab("雨雲レーダー", !showSnow, v -> { this.showSnow = false; render(); }), new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); tp.leftMargin = dp(6);
+            tabs.addView(tab("積雪の深さ", showSnow, v -> { this.showSnow = true; render(); }), tp);
+            in.addView(tabs);
+        } else in.addView(text(showSnow ? "雪の分布図（積雪の深さ）" : "雨雲レーダー", 17, PURPLE, true));
+        Radar.Frame f = curFrame(showSnow);
+        in.addView(lp(text(frameLabel(f, showSnow) + (radarErr != null ? "　※読めませんでした" : ""), 15, INK, true), mode < 0 ? 8 : 2));
         card.addView(in);
-        RadarView r = newRadar(big ? radarView : Radar.FULL);
+        RadarView r = newRadar(view, showSnow);
         card.addView(r, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout below = new LinearLayout(this); below.setOrientation(LinearLayout.VERTICAL); below.setPadding(dp(14), dp(8), dp(14), dp(12));
         below.addView(text(showSnow ? "色の意味：積雪の深さ（cm）" : "色の意味：1時間に降る雨の量（mm）", 12, QUIET, false));
@@ -513,11 +630,11 @@ public class TenkiActivity extends Activity {
             if (fs != null && !fs.isEmpty()) {
                 android.widget.SeekBar sb = new android.widget.SeekBar(this);
                 sb.setMax(fs.size() - 1); sb.setProgress(showSnow ? snowIdx : rainIdx);
-                TextView lab = text(frameLabel(f), 14, QUIET, false);
+                TextView lab = text(frameLabel(f, showSnow), 14, QUIET, false);
                 sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
                     public void onProgressChanged(android.widget.SeekBar s, int i, boolean u) {
                         if (showSnow) snowIdx = i; else rainIdx = i;
-                        r.frame = curFrame(); r.invalidate(); lab.setText(frameLabel(r.frame));
+                        r.frame = curFrame(showSnow); r.invalidate(); lab.setText(frameLabel(r.frame, showSnow));
                     }
                     public void onStartTrackingTouch(android.widget.SeekBar s) {}
                     public void onStopTrackingTouch(android.widget.SeekBar s) {}
@@ -551,7 +668,7 @@ public class TenkiActivity extends Activity {
         }
         if (!big) below.addView(lp(text("押すと大きく・時間を動かせる ›", 14, PURPLE, true), 8));
         card.addView(below);
-        if (!big) { card.setOnClickListener(v -> open("radar")); r.setOnClickListener(v -> open("radar")); }
+        if (!big) { View.OnClickListener go = v -> { this.showSnow = showSnow; open("radar"); }; card.setOnClickListener(go); r.setOnClickListener(go); }
         return card;
     }
     TextView tab(String label, boolean on, View.OnClickListener l) {
@@ -569,7 +686,7 @@ public class TenkiActivity extends Activity {
         TextView back = text("‹ 一覧へ戻る", 17, PURPLE, true); back.setPadding(0, dp(4), 0, dp(10));
         back.setOnClickListener(v -> onBackPressed());
         box.addView(back);
-        box.addView(radarCard(true));
+        box.addView(radarCard(true, -1));
         box.addView(lp(text("雨雲：気象庁「雨雲の動き」（5分ごとの実況と1時間先までの予報）を10分おきに表示。\n積雪：気象庁「今後の雪」（1時間ごとの解析と6時間先までの予想）。\n点の位置は約1kmの目安です。地図は国土地理院の淡色地図。", 13, QUIET, false), 10));
     }
 
@@ -629,10 +746,12 @@ public class TenkiActivity extends Activity {
         sb.append("\n情報の元：気象庁（天気予報・警報・注意報・アメダス）、山梨県道路規制情報、日本道路交通情報センター（JARTIC）\n");
         return sb.toString();
     }
-    void routeText(StringBuilder sb, TenkiData.Data d) {
+    void routeText(StringBuilder sb, TenkiData.Data d) { routeText(sb, d, true); }
+    void routeText(StringBuilder sb, TenkiData.Data d, boolean roads) {
         sb.append("正式ルート：").append(Tenki.ROUTE_TEXT).append("\n");
         forecastLines(sb, d.fc, "190020", "49251");
         obsLines(sb, d.obs.get("49251"), d.obs.get("49251"));
+        if (!roads) { warnLines(sb, d.wn, "1943000", "富士河口湖町"); return; }
         sb.append("道路規制（山梨県）");
         if (d.rd == null) sb.append("：まだ読めていません\n");
         else {
