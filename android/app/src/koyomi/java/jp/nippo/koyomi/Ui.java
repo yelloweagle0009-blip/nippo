@@ -20,6 +20,7 @@ final class Ui {
     private Ui() {}
 
     static final int PRIMARY = 0xFF00796B, PRIMARY_DARK = 0xFF004D40, BG = 0xFFFAFAFA, CARD = 0xFFFFFFFF, SUB = 0xFF616161;
+    static final int BAR_H = 56;
     static final String[] WD = {"日", "月", "火", "水", "木", "金", "土"};
 
     /**
@@ -84,8 +85,9 @@ final class Ui {
         b.setOrientation(LinearLayout.HORIZONTAL);
         b.setGravity(Gravity.CENTER_VERTICAL);
         b.setBackgroundColor(PRIMARY);
-        b.setPadding(dp(c, 8), dp(c, 6), dp(c, 4), dp(c, 6));
-        b.setMinimumHeight(dp(c, 56));
+        // 上の帯はどの画面も 56dp にそろえる（押せる文字 48dp＋上下 4dp。カレンダーの画面も同じ。テスターの指摘 12/12）
+        b.setPadding(dp(c, 8), dp(c, 4), dp(c, 4), dp(c, 4));
+        b.setMinimumHeight(dp(c, BAR_H));
         TextView t = bold(c, title, 20, Color.WHITE);
         t.setPadding(dp(c, 8), 0, 0, 0);
         b.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));

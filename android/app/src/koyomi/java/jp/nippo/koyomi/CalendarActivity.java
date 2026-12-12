@@ -58,13 +58,16 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Ui.PRIMARY);
         bar.setPadding(Ui.dp(this, 2), Ui.dp(this, 4), Ui.dp(this, 2), Ui.dp(this, 4));
+        bar.setMinimumHeight(Ui.dp(this, Ui.BAR_H));
         TextView prev = Ui.barButton(this, "◀");
         prev.setOnClickListener(v -> onSwipe(-1));
         title = Ui.bold(this, "", 20, Color.WHITE);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
         title.setLineSpacing(0, 0.9f);
-        title.setPadding(Ui.dp(this, 4), Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 8));
+        // 上下の余白は付けない（2行の題名でも帯が 56dp に収まり、設定などほかの画面の帯と同じ高さになる）
+        title.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        title.setIncludeFontPadding(false);
         title.setOnClickListener(v -> pickDate());
         TextView next = Ui.barButton(this, "▶");
         next.setOnClickListener(v -> onSwipe(1));
