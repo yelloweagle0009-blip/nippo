@@ -28,6 +28,8 @@ import java.util.Set;
 /** アラーム1つの設定。下に「これから2週間で鳴る日・休む日」を出して、設定の結果がすぐわかるようにする */
 public class AlarmEditActivity extends Activity {
     static final String EXTRA_ID = "id";
+    /** カレンダーから「この日だけのアラーム」を作るとき、その日（日の番号） */
+    static final String EXTRA_DAY = "day";
     static final int PICK_SOUND = 11;
 
     static final int[] SNOOZE = {1, 3, 5, 10, 15, 20, 30};
@@ -45,7 +47,7 @@ public class AlarmEditActivity extends Activity {
     private EditText label;
     private Spinner spSnz, spSnzMax, spRing, spRamp;
     private SeekBar vol;
-    private TextView soundBtn;
+    private TextView soundBtn, dateBtn;
     private LinearLayout preview;
 
     @Override
@@ -56,7 +58,11 @@ public class AlarmEditActivity extends Activity {
         int id = getIntent().getIntExtra(EXTRA_ID, -1);
         a = id >= 0 ? Store.alarm(this, id) : null;
         isNew = a == null;
-        if (isNew) { a = new Alarm(); a.id = Store.newAlarmId(this); }
+        if (isNew) {
+            a = new Alarm(); a.id = Store.newAlarmId(this);
+            int day = getIntent().getIntExtra(EXTRA_DAY, 0);
+            if (day > 0) { a.days = 0; a.date = day; }   // 日付を決めた1回だけ
+        }
         if (b != null) { try { a = Alarm.fromJson(new org.json.JSONObject(b.getString("a"))); } catch (Exception ignore) { } }
 
         LinearLayout root = new LinearLayout(this);
@@ -103,7 +109,7 @@ public class AlarmEditActivity extends Activity {
             TextView t = Ui.bold(this, Ui.WD[i], 17, Color.WHITE);
             t.setGravity(Gravity.CENTER);
             t.setMinHeight(Ui.dp(this, 46));
-            t.setOnClickListener(v -> { a.days ^= (1 << w); paintDays(); updatePreview(); });
+            t.setOnClickListener(v -> { a.days ^= (1 << w); a.date = 0; paintDays(); updatePreview(); });
             dayBtn[i] = t;
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1);
             l.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
@@ -118,12 +124,19 @@ public class AlarmEditActivity extends Activity {
             final int v0 = pv[i];
             TextView t = Ui.button(this, pn[i], Color.WHITE, Ui.PRIMARY);
             t.setTextSize(14);
-            t.setOnClickListener(v -> { a.days = v0; paintDays(); updatePreview(); });
+            t.setOnClickListener(v -> { a.days = v0; a.date = 0; paintDays(); updatePreview(); });
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
             l.setMargins(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), 0);
             presets.addView(t, l);
         }
         f.addView(presets);
+        // 日付を決めて1回だけ（前もって「〇日の土曜は用事があるから早起き」などを仕掛けておける）
+        dateBtn = Ui.button(this, "", Color.WHITE, Ui.PRIMARY);
+        dateBtn.setTextSize(15);
+        dateBtn.setOnClickListener(v -> pickDate());
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dl.setMargins(Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2), 0);
+        f.addView(dateBtn, dl);
 
         // 休む日
         f.addView(head("鳴らさない日"));
@@ -234,6 +247,15 @@ public class AlarmEditActivity extends Activity {
         }
         boolean rep = a.days != 0;
         if (swHol != null) { swHol.setEnabled(rep); swOff.setEnabled(rep); swNY.setEnabled(rep); }
+        if (dateBtn != null) {
+            boolean on = !rep && a.date != 0;
+            dateBtn.setText(on ? "📅 " + Ui.md(a.date) + "だけ鳴らす（押すと日付を変える）" : "📅 日付を決めて1回だけ鳴らす");
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(on ? Ui.PRIMARY : Color.WHITE); g.setCornerRadius(Ui.dp(this, 10));
+            if (!on) g.setStroke(Ui.dp(this, 1), 0xFFBDBDBD);
+            dateBtn.setBackground(g);
+            dateBtn.setTextColor(on ? Color.WHITE : Ui.PRIMARY);
+        }
     }
 
     private void paintSound() {
@@ -286,6 +308,20 @@ public class AlarmEditActivity extends Activity {
         a.snoozeMax = SNOOZE_MAX[Math.max(0, spSnzMax.getSelectedItemPosition())];
     }
 
+    /** 日付を選ぶ（今日より前は選べない） */
+    private void pickDate() {
+        int base = a.date != 0 ? a.date : EventRepo.today() + 1;
+        int[] ymd = Koyomi.ymd(base);
+        android.app.DatePickerDialog dp = new android.app.DatePickerDialog(this, (v, y, m, d) -> {
+            a.days = 0; a.date = Koyomi.dayNo(y, m + 1, d);
+            paintDays(); updatePreview();
+        }, ymd[0], ymd[1] - 1, ymd[2]);
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        dp.getDatePicker().setMinDate(c.getTimeInMillis());
+        dp.show();
+    }
+
     private void updatePreview() {
         if (preview == null || swHol == null) return;
         preview.removeAllViews();
@@ -295,7 +331,9 @@ public class AlarmEditActivity extends Activity {
         long next = a.nextFire(now, off);
         int nextDay = next > 0 ? EventRepo.localDay(next) : -1;
         if (a.days == 0) {
-            preview.addView(Ui.bold(this, next > 0 ? "1回だけ：" + Ui.md(nextDay) + " " + Ui.hm(a.hour, a.minute) + " に鳴ります" : "", 16, MonthView.INK));
+            if (a.date != 0 && next <= 0) preview.addView(Ui.bold(this, Ui.md(a.date) + " " + Ui.hm(a.hour, a.minute) + " はもう過ぎています。日付か時刻を変えてください", 16, MonthView.RED));
+            else preview.addView(Ui.bold(this, next > 0 ? (a.date != 0 ? "日付を決めた1回だけ：" : "1回だけ：") + Ui.md(nextDay) + " " + Ui.hm(a.hour, a.minute) + " に鳴ります" : "", 16, MonthView.INK));
+            if (a.date != 0) preview.addView(Ui.text(this, "祝日や自分の休みの日でも鳴ります。鳴ったあとは自動で切れます。同じ日に何回も鳴らしたいときは、時刻を変えてもう1つ作ってください。", 14, Ui.SUB));
             return;
         }
         for (int d = t; d < t + 14; d++) {
@@ -323,7 +361,7 @@ public class AlarmEditActivity extends Activity {
 
     private void save() {
         collect();
-        if (a.days == 0) a.skipOnce = 0;
+        if (a.days == 0) a.skipOnce = 0; else a.date = 0;
         a.enabled = true;
         AlarmScheduler.cancelSnooze(this, a.id);
         Store.putAlarm(this, a);
