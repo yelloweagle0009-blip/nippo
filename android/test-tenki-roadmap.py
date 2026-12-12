@@ -143,7 +143,11 @@ if app and matched:
         x1, y1, x2, y2 = views[0]
         def px(lng, z): return (lng + 180) / 360 * 256 * (1 << z)
         def py(lat, z): r = math.radians(lat); return (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * 256 * (1 << z)
-        z, N, S, Wl, E = 11, 35.645, 35.455, 138.58, 138.80   # Radar.ROUTE と同じ
+        # 地図の範囲（アプリが規制のある所に寄せた範囲。ログの最後の「道路地図の範囲|z|北|南|西|東」）
+        rng = [l.split('道路地図の範囲|', 1)[1].split('|') for l in log if '道路地図の範囲|' in l][-1]
+        z = int(rng[0]); N, S, Wl, E = map(float, rng[1:5])
+        print(f'    地図の範囲 z{z} 北{N:.4f} 南{S:.4f} 西{Wl:.4f} 東{E:.4f}')
+        if not (S < min(float(f[1]) for f in app) and max(float(f[1]) for f in app) < N and Wl < min(float(f[2]) for f in app) and max(float(f[2]) for f in app) < E): ng('地図の範囲に目印が全部入っていない')
         k = (x2 - x1) / (px(E, z) - px(Wl, z))
         seen = 0
         for f in app:
@@ -158,4 +162,9 @@ if app and matched:
             if any(close): seen += 1
             else: ng(f'{f[0]}番の目印の丸が、その位置にその色で描かれていない')
         if seen: print(f'OK 写真の目印の丸 {seen} 個がデータの位置にある')
+        # 目印どうしが重なっていないか（丸の直径 24dp より離れているか）
+        P = [(x1 + (px(float(f[2]), z) - px(Wl, z)) * k, y1 + (py(float(f[1]), z) - py(N, z)) * k) for f in app]
+        close = [(i + 1, j + 1, math.dist(P[i], P[j]) / dens) for i in range(len(P)) for j in range(i + 1, len(P)) if math.dist(P[i], P[j]) / dens < 24]
+        if close: ng('目印の丸が重なっている：' + '、'.join(f'{a}番と{b}番（{d:.0f}dp）' for a, b, d in close))
+        elif len(P) > 1: print(f'OK 目印の丸どうしは重なっていない（一番近い所で {min(math.dist(P[i], P[j]) for i in range(len(P)) for j in range(i + 1, len(P))) / dens:.0f}dp）')
 sys.exit(0 if ok else 1)
