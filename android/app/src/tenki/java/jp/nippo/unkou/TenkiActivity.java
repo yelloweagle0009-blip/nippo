@@ -389,7 +389,8 @@ public class TenkiActivity extends Activity {
         card.addView(in);
         java.util.List<RoadRow> rows = roadRows(d);
         RadarView map = new RadarView(this);
-        map.view = Radar.ROUTE; map.snow = false; map.frame = null; map.roads = new java.util.ArrayList<>();
+        map.view = fitView(rows); map.snow = false; map.frame = null; map.roads = new java.util.ArrayList<>();
+        Log.i(TAG, "道路地図の範囲|" + map.view.z + "|" + map.view.n + "|" + map.view.s + "|" + map.view.w + "|" + map.view.e);
         for (RoadRow r : rows) {
             boolean first = true;
             for (java.util.List<double[]> pth : r.paths) {
@@ -424,6 +425,24 @@ public class TenkiActivity extends Activity {
         }
         card.addView(below);
         return card;
+    }
+    // 規制がある所に地図を寄せる（全部の区間と目印が入る範囲＋まわり。狭すぎるときは約4km四方まで広げ、縦横は 4:3 にそろえる）。規制が無ければルート全体
+    Radar.View fitView(java.util.List<RoadRow> rows) {
+        double n = -90, s = 90, w = 180, e = -180; boolean any = false;
+        for (RoadRow r : rows) {
+            java.util.List<double[]> pts = new java.util.ArrayList<>();
+            for (java.util.List<double[]> pth : r.paths) pts.addAll(pth);
+            if (!Double.isNaN(r.lat)) pts.add(new double[]{r.lat, r.lng});
+            for (double[] q : pts) { if (Double.isNaN(q[0]) || Double.isNaN(q[1])) continue; any = true; n = Math.max(n, q[0]); s = Math.min(s, q[0]); e = Math.max(e, q[1]); w = Math.min(w, q[1]); }
+        }
+        if (!any) return Radar.ROUTE;
+        double cy = (n + s) / 2, cx = (e + w) / 2;
+        double hy = Math.max((n - s) / 2 * 1.35, 0.018), hx = Math.max((e - w) / 2 * 1.35, 0.022);
+        double kx = Math.cos(Math.toRadians(cy));                       // 経度1度は緯度1度より短い
+        if (hx * kx < hy * 4 / 3) hx = hy * 4 / 3 / kx; else hy = hx * kx * 3 / 4;   // 横:縦 = 4:3
+        int z = 15;
+        while (z > 9 && Radar.px(cx + hx, z) - Radar.px(cx - hx, z) > 900) z--;   // 地図の画像を読みすぎない大きさ
+        return new Radar.View("規制", z, cy + hy, cy - hy, cx - hx, cx + hx);
     }
     void openMap(String u) {
         Log.i(TAG, "地図を開く " + u);
