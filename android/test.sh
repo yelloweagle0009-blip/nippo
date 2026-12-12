@@ -39,6 +39,14 @@ adb exec-out screencap -p > out/shot2.png
 adb install -r taiki-alarm.apk || exit 1
 adb logcat -G 16M   # 広告を読めたかのログ（taiki）が、ほかのログに押し流されて消えないように、ログの置き場を広げる
 adb shell pm grant jp.nippo.taiki android.permission.CAMERA
+# GitHub の版（試し用の広告 ID）は、ふだんは広告を出さない（ハジメさん自分用 2026-12-13）：ふつうに開いて「広告：出さない」のログが出るか
+adb logcat -c
+adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity
+sleep 8
+if adb logcat -d -s taiki:I | tr -d '\r' | grep -q "広告：出さない（GitHub の版）"; then echo "OK 待機アラーム（GitHub の版）は広告を出さない"
+else echo "NG 待機アラーム（GitHub の版）なのに「広告：出さない」が出ない"; adb logcat -d -s taiki:I | tail -5; NOAD_NG=1; fi
+adb shell am force-stop jp.nippo.taiki
+adb logcat -c
 adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity --ez test_ads true   # GitHub の版は広告を出さないので、試験では試し用の広告を出させる
 sleep 25
 TPID=$(adb shell pidof jp.nippo.taiki | tr -d '\r')
@@ -128,4 +136,5 @@ cat out/test-renraku.txt
 grep -q '^PASS' out/test-renraku.txt || RC=14
 fi
 adb logcat -d -t 400 > out/logcat.txt
+[ "${NOAD_NG:-0}" = 1 ] && [ $RC -eq 0 ] && RC=16
 exit $RC
