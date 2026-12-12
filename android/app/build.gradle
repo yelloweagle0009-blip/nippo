@@ -2,40 +2,41 @@
 // 同じ作りで「待機アラーム」だけのアプリ（仲間に配る用）も作る。2つは別のアプリなので、同じスマホに両方入れられる
 plugins { id 'com.android.application' }
 android {
-    namespace 'jp.nippo.unkou'
-    compileSdk 36
+    namespace = 'jp.nippo.unkou'
+    compileSdk = 36
     defaultConfig {
-        minSdk 24
-        targetSdk 34
-        versionCode((System.getenv('NIPPO_VCODE') ?: '1') as int)
-        versionName(System.getenv('NIPPO_VNAME') ?: '1.0')
+        minSdk = 24
+        targetSdk = 34
+        versionCode = (System.getenv('NIPPO_VCODE') ?: '1') as int
+        versionName = System.getenv('NIPPO_VNAME') ?: '1.0'
     }
-    buildFeatures { buildConfig true }
-    flavorDimensions 'app'
+    // AGP 9 から resValue を使うには resValues を自分で有効にする（既定が false になった）
+    buildFeatures { buildConfig = true; resValues = true }
+    flavorDimensions = ['app']
     productFlavors {
         // 運行日報（これまでのアプリ。アプリの名前・中身は変えない）
         nippo {
-            dimension 'app'
+            dimension = 'app'
             proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
-            applicationId 'jp.nippo.unkou'
+            applicationId = 'jp.nippo.unkou'
             resValue 'string', 'app_name', '運行日報'
             buildConfigField 'String', 'HOME', '"https://yelloweagle0009-blip.github.io/nippo/"'
             buildConfigField 'String', 'UA', '" NippoApp/1"'
         }
         // LINE連絡キーボード（会社の LINE の入力欄に、次に送る文の選択肢を出す。インターネットの許可は持たない）
         renraku {
-            dimension 'app'
+            dimension = 'app'
             proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
-            applicationId 'jp.nippo.renraku'
+            applicationId = 'jp.nippo.renraku'
             resValue 'string', 'app_name', 'LINE連絡'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
         // 国際電話ブロック（海外の番号からの電話を鳴り始めたら切る。「迷惑電話アプリ」の役は取らないので、あんしんセキュリティと一緒に使える。インターネットの許可は持たない）
         kyohi {
-            dimension 'app'
+            dimension = 'app'
             proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
-            applicationId 'jp.nippo.kyohi'
+            applicationId = 'jp.nippo.kyohi'
             resValue 'string', 'app_name', '国際電話ブロック'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
@@ -43,9 +44,9 @@ android {
         // こよみ（カレンダー＋アラーム）：祝日・六曜・旧暦が見やすいカレンダー。予定はスマホの Google カレンダーと同じものを読み書きする。
         // アラームは「祝日は鳴らさない」「この日だけ休む」などを決められる。インターネットは祝日表の更新（内閣府）にだけ使う
         koyomi {
-            dimension 'app'
-            applicationId 'jp.nippo.koyomi'
-            targetSdk 36   // Google Play に出すので、Google Play の決まり（2026年8月31日以降、新しいアプリと更新は Android 16 = API 36 を対象）に合わせる
+            dimension = 'app'
+            applicationId = 'jp.nippo.koyomi'
+            targetSdk = 36   // Google Play に出すので、Google Play の決まり（2026年8月31日以降、新しいアプリと更新は Android 16 = API 36 を対象）に合わせる
             resValue 'string', 'app_name', 'ズバリ暦'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
@@ -55,18 +56,18 @@ android {
         }
         // 自分専用お天気アプリ：関係地6か所と御坂峠ルートの天気・雪・道路規制を1画面で見る（気象庁・山梨県の公開データを読む。自分のスマホに入れるだけ）
         tenki {
-            dimension 'app'
+            dimension = 'app'
             proguardFiles 'proguard-off.pro'   // Play に出さないので縮めない
-            applicationId 'jp.nippo.tenki'
+            applicationId = 'jp.nippo.tenki'
             resValue 'string', 'app_name', '出発前の天気'
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
         // 待機アラームだけのアプリ（文字を読む部品は入れないので小さい）
         taiki {
-            dimension 'app'
-            applicationId 'jp.nippo.taiki'
-            targetSdk 36   // Google Play に出すので、Google Play の決まり（新しいアプリは Android 16 = API 36 を対象）に合わせる
+            dimension = 'app'
+            applicationId = 'jp.nippo.taiki'
+            targetSdk = 36   // Google Play に出すので、Google Play の決まり（新しいアプリは Android 16 = API 36 を対象）に合わせる
             resValue 'string', 'app_name', '待機アラーム'
             buildConfigField 'String', 'HOME', '"https://yelloweagle0009-blip.github.io/nippo/taiki/"'
             buildConfigField 'String', 'UA', '" TaikiApp/1"'
@@ -81,10 +82,10 @@ android {
         release {
             def ks = System.getenv('NIPPO_KS')
             if (ks) {
-                storeFile file(ks)
-                storePassword System.getenv('NIPPO_KS_PASS')
-                keyAlias 'nippo'
-                keyPassword System.getenv('NIPPO_KS_PASS')
+                storeFile = file(ks)
+                storePassword = System.getenv('NIPPO_KS_PASS')
+                keyAlias = 'nippo'
+                keyPassword = System.getenv('NIPPO_KS_PASS')
             }
         }
     }
@@ -92,17 +93,17 @@ android {
         release {
             // Google Play に出す待機アラーム・ズバリ暦は R8 で縮小・難読化する（Play Console の「DEX コードの最適化」の要確認への対応）。
             // ほかのアプリは flavor ごとに proguard-off.pro を足して、今までどおり何も変えない
-            minifyEnabled true
+            minifyEnabled = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig System.getenv('NIPPO_KS') ? signingConfigs.release : signingConfigs.debug
+            signingConfig = System.getenv('NIPPO_KS') ? signingConfigs.release : signingConfigs.debug
         }
     }
     androidResources { noCompress 'onnx', 'wasm' }
     // 運行日報・LINE連絡は仲間うちで配るだけなので、対象の Android は今のまま（Google Play の対象の決まりの検査で止めない）
-    lint { checkReleaseBuilds false }
+    lint { checkReleaseBuilds = false }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 dependencies {
@@ -114,4 +115,10 @@ dependencies {
     // 待機アラーム：広告（Google Mobile Ads SDK）・同意の確認（UMP）
     taikiImplementation 'com.google.android.gms:play-services-ads:25.5.0'
     taikiImplementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+    // 広告の部品が古い fragment 1.1.0・activity 1.0.0 を連れてくるので、新しい版を自分で指定する（Play Console の推奨への対応、2026-12-12）
+    // 版は https://developer.android.com/jetpack/androidx/releases/fragment ・ /activity の最新の安定版
+    taikiImplementation 'androidx.fragment:fragment:1.9.1'
+    taikiImplementation 'androidx.activity:activity:1.13.0'
+    koyomiImplementation 'androidx.fragment:fragment:1.9.1'
+    koyomiImplementation 'androidx.activity:activity:1.13.0'
 }
