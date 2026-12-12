@@ -39,7 +39,7 @@ adb exec-out screencap -p > out/shot2.png
 adb install -r taiki-alarm.apk || exit 1
 adb logcat -G 16M   # 広告を読めたかのログ（taiki）が、ほかのログに押し流されて消えないように、ログの置き場を広げる
 adb shell pm grant jp.nippo.taiki android.permission.CAMERA
-adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity
+adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity --ez test_ads true   # GitHub の版は広告を出さないので、試験では試し用の広告を出させる
 sleep 25
 TPID=$(adb shell pidof jp.nippo.taiki | tr -d '\r')
 if [ -z "$TPID" ]; then
@@ -63,7 +63,7 @@ else
       sleep 2
     done
     [ "$AD" = yes ] && break
-    if [ $round = 1 ]; then adb logcat -c; adb shell am force-stop jp.nippo.taiki; adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity; sleep 8; TPID=$(adb shell pidof jp.nippo.taiki | tr -d '\r'); adb forward tcp:9223 localabstract:webview_devtools_remote_$TPID; AD=no; fi
+    if [ $round = 1 ]; then adb logcat -c; adb shell am force-stop jp.nippo.taiki; adb shell am start -W -n jp.nippo.taiki/jp.nippo.unkou.MainActivity --ez test_ads true; sleep 8; TPID=$(adb shell pidof jp.nippo.taiki | tr -d '\r'); adb forward tcp:9223 localabstract:webview_devtools_remote_$TPID; AD=no; fi
   done
   adb exec-out screencap -p > out/shot-taiki-ad.png
   echo "待機アラームの広告：$AD"

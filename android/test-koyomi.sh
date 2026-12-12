@@ -425,7 +425,14 @@ shot 28-birth-deleted
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 広告：カレンダーの画面の下に広告（試し用）が出るか。設定には広告の説明が出て、商品が無いときは「広告を消す」のボタンが出ないか
+# GitHub の版（試し用の広告 ID）は、ふだんは広告を出さない（ハジメさん自分用 2026-12-13）。まずそれを確かめてから、test_ads を付けて試し用の広告を出させる
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 6
+tap "\|設定$" || ng "「⚙」が押せない（広告なしの確かめ）"
+sleep 2
+has_scroll "この版（GitHub から入れた版）は広告を出しません" || ng "GitHub の版なのに、設定に「広告を出しません」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) --ez test_ads true
 sleep 8
 shot 29-calendar-ad
 tap "\|設定$" || ng "「⚙」が押せない"
