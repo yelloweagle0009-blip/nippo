@@ -107,8 +107,14 @@ public class MainActivity extends Activity {
         }
         // Android 15 以降を対象にしたアプリ（Google Play 版の待機アラーム）を Android 15 以降の端末で開くと、画面が上下の帯（時計・戻るボタン）の下まで広がる。
         // ページが帯に隠れないように、帯の分だけ内側に寄せる。帯の後ろはページと同じ色にする
-        if (Build.VERSION.SDK_INT >= 35 && getApplicationInfo().targetSdkVersion >= 35) {   // 広がるのは Android 15 以降の端末だけ
+        // Android 11〜14 の端末でも同じ見え方（画面の端まで広げて、帯の分だけ内側に寄せる）にする（Play Console の「エッジ ツー エッジ」の推奨への対応、2026-12-12）
+        if (Build.VERSION.SDK_INT >= 30 && getApplicationInfo().targetSdkVersion >= 35) {
             final boolean dark = BuildConfig.HOME.contains("/taiki/");
+            if (Build.VERSION.SDK_INT < 35) {   // Android 15 以降は最初から広がっている。14 以下は自分で広げて、帯を透明にする
+                getWindow().setDecorFitsSystemWindows(false);
+                getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+                getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+            }
             android.widget.FrameLayout box = new android.widget.FrameLayout(this);
             box.setBackgroundColor(dark ? 0xFF0D0A14 : 0xFFF5F2FA);
             box.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
