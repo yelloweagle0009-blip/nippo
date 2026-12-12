@@ -116,6 +116,59 @@ public final class Shichu {
 
     public static final String[] MARK = {"平", "吉", "大吉"};
 
+    // ───────── その日の判定（5段階）2026-12-13 ─────────
+    // 前の「大吉・吉・平」の3段階は、凶の日が出ず、命式とその日の干支のぶつかり合いも見ていなかった（ハジメさん「当たってる感0」）。
+    // 点 ＝ 天干の五行（あなたに吉 +1／負担 −1）＋ 地支の五行（同じ）
+    //     ＋ 冲（生まれの日の支・月の支と、その日の支が向かい合う）それぞれ −1
+    //     ＋ 刑（生まれの日の支と、その日の支が刑の組み合わせ）−1
+    // 冲と刑の組み合わせと意味は 3rd-in pedia「四柱推命」による：
+    //   沖「子-午、卯-酉、寅-申、巳-亥、辰-戌、丑-未は、不幸を招く組み合わせ」
+    //   刑「子刑卯、丑刑戌、戌刑未、寅刑巳、巳刑申、辰刑辰、酉刑酉、午刑午は大凶の組み合わせ」（このアプリでは向きを問わず数える）
+    public static final String[] LEVEL = {"凶", "注意", "平", "吉", "大吉"};   // 添字 = 点 + 2（−2〜+2）
+    /** 刑の組み合わせ（地支の番号。子=0 … 亥=11） */
+    static final int[][] KEI = {{0, 3}, {1, 10}, {10, 7}, {2, 5}, {5, 8}, {4, 4}, {9, 9}, {6, 6}};
+
+    static boolean kei(int a, int b) {
+        for (int[] k : KEI) if ((k[0] == a && k[1] == b) || (k[0] == b && k[1] == a)) return true;
+        return false;
+    }
+    static boolean chu(int a, int b) { return (a + 6) % 12 == b; }
+
+    public static final class Judge {
+        public int tsuhen;       // 通変星
+        public int score;        // −2〜+2（はみ出したら端にそろえる）
+        public int raw;          // そろえる前の点
+        public java.util.List<String> reasons = new java.util.ArrayList<>();
+        public String level() { return LEVEL[score + 2]; }
+    }
+
+    public static Judge judge(Chart c, int dayNo) {
+        int k = Koyomi.kanshi(dayNo);
+        Judge j = new Judge();
+        j.tsuhen = tsuhen(c.me(), k % 10);
+        int es = stemElem(k % 10), b = k % 12, eb = BRANCH_ELEM[b];
+        int p = 0;
+        p += c.good[es] ? 1 : -1;
+        j.reasons.add("天干「" + Koyomi.KAN[k % 10] + "」は" + GOGYO[es] + "：" + (c.good[es] ? "あなたに吉の五行（+1）" : "あなたに負担の五行（−1）"));
+        p += c.good[eb] ? 1 : -1;
+        j.reasons.add("地支「" + Koyomi.SHI[b] + "」は" + GOGYO[eb] + "：" + (c.good[eb] ? "あなたに吉の五行（+1）" : "あなたに負担の五行（−1）"));
+        int db = c.day % 12, mb = c.month % 12;
+        if (chu(b, db)) { p--; j.reasons.add("生まれの日の「" + Koyomi.SHI[db] + "」と今日の「" + Koyomi.SHI[b] + "」がぶつかる（冲、−1）"); }
+        if (chu(b, mb)) { p--; j.reasons.add("生まれの月の「" + Koyomi.SHI[mb] + "」と今日の「" + Koyomi.SHI[b] + "」がぶつかる（冲、−1）"); }
+        if (kei(b, db)) { p--; j.reasons.add("生まれの日の「" + Koyomi.SHI[db] + "」と今日の「" + Koyomi.SHI[b] + "」が刑（−1）"); }
+        j.raw = p;
+        j.score = Math.max(-2, Math.min(2, p));
+        return j;
+    }
+
+    /** 判定ごとの過ごし方（占いの言い伝えではなく、このアプリの目安） */
+    public static final String[] LEVEL_TIP = {
+            "無理をしない日。予定を詰めず、早めに休む",
+            "段取りが崩れやすいつもりで、余裕を持って動く",
+            "いつもどおりに",
+            "動きやすい日。後回しにしていたことを片付ける",
+            "思い切って始めごとをするのに向く日"};
+
     /** 選んだ日のひとこと（例：大吉 印綬（学び・支え・守り）） */
     public static String dailyText(Chart c, int dayNo) {
         int[] r = daily(c, dayNo);

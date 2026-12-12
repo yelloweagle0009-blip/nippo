@@ -29,10 +29,20 @@ final class Ads {
 
     private static boolean started;
     private static boolean ready;
+    private static boolean forced;
+
+    /**
+     * GitHub から入れる版（APK。広告は Google の試し用 ID）は、広告を出さない（ハジメさん自分用。2026-12-13「オレ用のアプリは広告うざいいらない」）。
+     * Google Play の版（AAB。本物の ID）は今までどおり出す。試験では、開くときに test_ads を付けると試し用の広告を出す。
+     */
+    static boolean off(Activity a) {
+        if (a.getIntent() != null && a.getIntent().getBooleanExtra("test_ads", false)) forced = true;
+        return !forced && jp.nippo.unkou.BuildConfig.AD_UNIT.startsWith("ca-app-pub-3940256099942544/");
+    }
 
     /** カレンダーの画面から呼ぶ。box は画面の一番下の入れ物 */
     static void show(Activity a, FrameLayout box) {
-        if (Store.adFree(a)) { box.removeAllViews(); box.setVisibility(View.GONE); return; }
+        if (Store.adFree(a) || off(a)) { box.removeAllViews(); box.setVisibility(View.GONE); return; }
         box.setVisibility(View.VISIBLE);
         if (ready) { load(a, box); return; }
         if (started) return;

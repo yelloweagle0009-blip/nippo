@@ -21,6 +21,8 @@ public class FortuneActivity extends Activity {
     static final String EXTRA_DAY = "day";
     static final int[] ELEM_COLOR = {0xFF2E7D32, 0xFFD32F2F, 0xFF8D6E63, 0xFF757575, 0xFF1565C0};
     static final int[] MARK_COLOR = {0xFF757575, 0xFF00796B, 0xFFE65100};
+    /** 5段階の色（凶・注意・平・吉・大吉） */
+    static final int[] LEVEL_COLOR = {0xFFC62828, 0xFFEF6C00, 0xFF757575, 0xFF00796B, 0xFF1B5E20};
 
     private LinearLayout f;
     private int from;
@@ -123,19 +125,31 @@ public class FortuneActivity extends Activity {
 
         // これから2週間
         head("日ごとの運勢（" + Ui.shortMd(from) + "から2週間）");
-        f.addView(Ui.text(this, "大吉：その日の干支の天干・地支がどちらもあなたに吉の五行　吉：片方が吉　平：どちらも吉ではない", 12, Ui.SUB));
+        f.addView(Ui.text(this, "5段階：大吉・吉・平・注意・凶。点＝その日の天干と地支の五行（あなたに吉 +1／負担 −1）、生まれの日・月の支とぶつかる「冲」は −1、生まれの日の支と「刑」は −1。押すと理由が出ます。", 12, Ui.SUB));
+        TextView go = Ui.button(this, "自分に合う占いかを、毎日の体感で確かめる ›", Color.WHITE, Ui.PRIMARY);
+        go.setTextSize(14);
+        go.setOnClickListener(v -> MatchActivity.open(this));
+        f.addView(go, Ui.lp(this, 6));
         for (int d = from; d < from + 14; d++) {
-            int[] r = Shichu.daily(c, d);
+            Shichu.Judge jg = Shichu.judge(c, d);
+            android.util.Log.i("koyomi", "占い判定|" + d + "|" + Koyomi.kanshi(d) + "|" + jg.raw + "|" + jg.score + "|" + c.day + "|" + c.month + "|" + goodMask(c));
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 5));
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, Ui.dp(this, 5), 0, Ui.dp(this, 5));
             row.addView(Ui.text(this, Ui.shortMd(d), 15, Ui.dayColor(d)), new LinearLayout.LayoutParams(Ui.dp(this, 84), LinearLayout.LayoutParams.WRAP_CONTENT));
             row.addView(Ui.text(this, Koyomi.kanshiName(d), 14, Ui.SUB), new LinearLayout.LayoutParams(Ui.dp(this, 42), LinearLayout.LayoutParams.WRAP_CONTENT));
-            row.addView(Ui.bold(this, Shichu.MARK[r[1]], 15, MARK_COLOR[r[1]]), new LinearLayout.LayoutParams(Ui.dp(this, 36), LinearLayout.LayoutParams.WRAP_CONTENT));
-            TextView t = Ui.text(this, Shichu.TSUHEN[r[0]] + "　" + Shichu.TSUHEN_MEAN[r[0]], 14, MonthView.INK);
+            row.addView(Ui.bold(this, jg.level(), 15, LEVEL_COLOR[jg.score + 2]), new LinearLayout.LayoutParams(Ui.dp(this, 44), LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView t = Ui.text(this, Shichu.LEVEL_TIP[jg.score + 2], 14, MonthView.INK);
             row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            if (d == EventRepo.today()) row.setBackgroundColor(0x22FF7043);
-            f.addView(row);
+            box.addView(row);
+            TextView why = Ui.text(this, "理由：" + android.text.TextUtils.join("／", jg.reasons) + "\n星：" + Shichu.TSUHEN[jg.tsuhen] + "（" + Shichu.TSUHEN_MEAN[jg.tsuhen] + "）", 13, Ui.SUB);
+            why.setVisibility(android.view.View.GONE);
+            box.addView(why);
+            box.setOnClickListener(v -> why.setVisibility(why.getVisibility() == android.view.View.GONE ? android.view.View.VISIBLE : android.view.View.GONE));
+            if (d == EventRepo.today()) box.setBackgroundColor(0x22FF7043);
+            f.addView(box);
             f.addView(Ui.divider(this));
         }
 
@@ -238,4 +252,7 @@ public class FortuneActivity extends Activity {
         e.setTextSize(18);
         return e;
     }
+
+    /** 吉の五行を 5けたの 0/1 で（試験のログ用。木火土金水の順） */
+    static String goodMask(Shichu.Chart c) { StringBuilder b = new StringBuilder(); for (boolean g : c.good) b.append(g ? 1 : 0); return b.toString(); }
 }

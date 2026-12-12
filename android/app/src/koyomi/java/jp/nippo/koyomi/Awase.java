@@ -42,6 +42,7 @@ public final class Awase {
         public int trend;        // 0=始めごとに向く 1=控えめ 2=ふつう
         public String advice;
         public int[] daily;      // Shichu.daily の結果
+        public Shichu.Judge judge; // 5段階の判定（2026-12-13）
     }
 
     public static Result of(Shichu.Chart c, int dayNo) {
@@ -53,7 +54,8 @@ public final class Awase {
         boolean start = !hold && z.tone >= 1 && (z.headline.contains("天赦日") || z.headline.contains("一粒万倍日") || z.headline.contains("大安"));
         r.trend = start ? 0 : hold ? 1 : 2;
         int koyomiPt = Math.max(0, z.tone + 1) - (z.hassen && z.tone >= 0 ? 1 : 0);
-        r.stars = Math.min(5, Math.max(0, koyomiPt) + r.daily[1] + 1);
+        r.judge = Shichu.judge(c, dayNo);
+        r.stars = Math.min(5, Math.max(1, Math.max(0, koyomiPt) + r.judge.score + 1));
         r.advice = ADVICE[r.trend][r.group];
         return r;
     }
@@ -73,8 +75,8 @@ public final class Awase {
                 + r.advice + "\n\n"
                 + "・暦：" + z.headline + (z.hassen ? "。八専の日" + (r.trend == 1 && z.tone >= 0 ? "なので、控えめの側に数えています" : "") : "") + "\n"
                 + "・あなたの星：" + Shichu.TSUHEN[ts] + "（" + Shichu.TSUHEN_MEAN[ts] + "）＝「" + GROUP[r.group] + "」の日\n"
-                + "・あなたの運勢：" + Shichu.MARK[r.daily[1]] + "（その日の干支の五行が、あなたに吉の五行と"
-                + (r.daily[1] == 2 ? "両方合う" : r.daily[1] == 1 ? "片方合う" : "合わない") + "）\n";
+                + "・あなたの運勢：" + r.judge.level() + "（" + Shichu.LEVEL_TIP[r.judge.score + 2] + "）\n"
+                + "　理由：" + android.text.TextUtils.join("／", r.judge.reasons) + "\n";
     }
 
     public static final String METHOD = "ズバリ×あなたは、暦の吉凶（国立国会図書館「日本の暦」など）と、四柱推命の星のまとまり"

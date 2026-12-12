@@ -117,6 +117,7 @@ public class SettingsActivity extends Activity {
         final boolean[] sold = {false};
         Runnable showAd = () -> {
             boolean free = Store.adFree(this);
+            if (Ads.off(this)) { adInfo.setText("この版（GitHub から入れた版）は広告を出しません。"); noAds.setVisibility(android.view.View.GONE); return; }
             adInfo.setText(free ? "広告を消す：買ってあります。広告は出ません。ありがとうございます。"
                     : sold[0] ? "カレンダーの画面の下に広告が出ます。「広告を消す」を一度買うと、ずっと出なくなります（同じ Google アカウントなら、入れ直しても戻ります）。"
                     : "カレンダーの画面の下に広告が出ます。");

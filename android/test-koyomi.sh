@@ -315,12 +315,15 @@ has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が�
 shot 24-fortune-2
 # 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
 has_scroll "日ごとの運勢" || ng "日ごとの運勢の一覧が出ない"
+# 5段階の判定（凶・注意・平・吉・大吉、冲・刑も見る）を試験の側で計算し直して照らす
+adb logcat -d -s koyomi:I | tr -d '\r' > out/koyomi-log-fortune.txt
+python3 android/test-koyomi-judge.py out/koyomi-log-fortune.txt || ng "四柱推命の5段階の判定が、試験の側の計算と合わない"
 for k in 1 2 3; do shot "24-fortune-list-$k"; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; done
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
 sleep 2
 shot 25-calendar-fortune
-has "ズバリ×あなた ★★★☆☆　運勢大吉・印綬" || ng "2026/12/6 のズバリ×あなたが「★3・運勢大吉・印綬」になっていない"
+has "ズバリ×あなた ★★★☆☆　運勢 大吉・印綬" || ng "2026/12/6 のズバリ×あなたが「★3・運勢 大吉・印綬」になっていない"
 has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
 # ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
@@ -329,13 +332,32 @@ has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "202
 tap "^ズバリ" || ng "ズバリが押せない"
 sleep 2
 shot 26-zubari
-has "ズバリ×あなた　★★★★★" || ng "2026/12/16 のズバリ×あなたが★5になっていない"
+# 12/16（甲子）：天干の甲（木）は吉、地支の子（水）は負担 → 平。暦は最強の開運日 → ★4（2026-12-13 の5段階にしてから）
+has "ズバリ×あなた　★★★★☆" || ng "2026/12/16 のズバリ×あなたが★4になっていない"
+has "あなたの運勢：平" || ng "2026/12/16 のあなたの運勢が「平」になっていない"
 has "勉強・資格・習いごとを始めるのに向く日" || ng "2026/12/16 のズバリ×あなたの説明が出ない"
 has "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
 has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
 # 説明の下の方も目で確かめるため、実際に動かして画面を残す
 for k in 2 3 4; do adb shell input swipe $((SW/2)) $((SH*2/3)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "26-zubari-$k"; done
 adb shell input keyevent KEYCODE_BACK; sleep 1
+# 体感の記録 → 合う占いを調べる（2026-12-13）：今日を「○ よかった」にすると、記録 1日・一致 ?／1日 と出るか
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
+sleep 2
+adb logcat -c
+tap "\|体感 ○ よかった$" || ng "カレンダーに「この日の体感」の ○ が無い"
+sleep 1
+adb logcat -d -s koyomi:I | tr -d '\r' | grep "体感を記録" || ng "体感が記録されない"
+tap "^この日の体感" || ng "「この日の体感（… 合う占いを調べる）」が押せない"
+sleep 2
+shot 26b-match
+has "記録 1日" || ng "合う占いを調べる画面に「記録 1日」が出ない"
+has "まだ判断できません（あと 29日分" || ng "30日たまる前なのに「まだ判断できません」が出ない"
+has_scroll "一致 [01]／1日" || ng "占いごとの「一致 ?／1日」が出ない"
+adb logcat -d -s koyomi:I | tr -d '\r' | grep "合う占い|" | tail -4
+adb shell input keyevent KEYCODE_BACK; sleep 1
+# 記録を消す（ほかの試験に響かないように）：もう一度 ○ を押す
+tap "\|体感 ○ よかった$"; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
@@ -403,7 +425,14 @@ shot 28-birth-deleted
 adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 広告：カレンダーの画面の下に広告（試し用）が出るか。設定には広告の説明が出て、商品が無いときは「広告を消す」のボタンが出ないか
+# GitHub の版（試し用の広告 ID）は、ふだんは広告を出さない（ハジメさん自分用 2026-12-13）。まずそれを確かめてから、test_ads を付けて試し用の広告を出させる
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
+sleep 6
+tap "\|設定$" || ng "「⚙」が押せない（広告なしの確かめ）"
+sleep 2
+has_scroll "この版（GitHub から入れた版）は広告を出しません" || ng "GitHub の版なのに、設定に「広告を出しません」が出ない"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) --ez test_ads true
 sleep 8
 shot 29-calendar-ad
 tap "\|設定$" || ng "「⚙」が押せない"

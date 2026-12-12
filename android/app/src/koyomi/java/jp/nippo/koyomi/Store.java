@@ -218,4 +218,25 @@ public final class Store {
     }
 
     static JSONObject obj() { return new JSONObject(); }
+
+    // ───────── その日の体感の記録（○＝+1 △＝0 ×＝−1。スマホの中だけに保存）2026-12-13 ─────────
+    // 占いが自分に合うかを、自分の記録で確かめるため（MatchActivity）
+    public static java.util.TreeMap<Integer, Integer> feels(Context c) {
+        java.util.TreeMap<Integer, Integer> m = new java.util.TreeMap<>();
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(sp(c).getString("feels", "{}"));
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); m.put(Integer.parseInt(k), o.getInt(k)); }
+        } catch (Exception ignore) { }
+        return m;
+    }
+    public static Integer feel(Context c, int dayNo) { return feels(c).get(dayNo); }
+    /** v が null なら消す */
+    public static void setFeel(Context c, int dayNo, Integer v) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(sp(c).getString("feels", "{}"));
+            if (v == null) o.remove(String.valueOf(dayNo)); else o.put(String.valueOf(dayNo), (int) v);
+            sp(c).edit().putString("feels", o.toString()).apply();
+        } catch (Exception ignore) { }
+    }
 }
