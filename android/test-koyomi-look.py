@@ -67,11 +67,13 @@ elif mode == 'moon':
     img = png(sys.argv[2]); xml = open(sys.argv[3], encoding='utf-8').read()
     dens = float(sys.argv[4]) / 160; scale = float(sys.argv[5]); nrows = int(sys.argv[6])
     W = img[0]
-    mv = None
-    for n in re.findall(r'<node [^>]*class="android.view.View"[^>]*>', xml):
-        b = bounds(n)
-        if b[2] - b[0] >= W * 0.9 and b[3] - b[1] > 300: mv = b; break
-    assert mv, '月の表が見つからない'
+    # 月の表（MonthView）＝画面の幅いっぱいの android.view.View のうち一番大きいもの
+    cand = [bounds(n) for n in re.findall(r'<node [^>]*class="android.view.View"[^>]*>', xml)]
+    cand = [b for b in cand if b[2] - b[0] >= W * 0.9]
+    if not cand:
+        print('月の表が見つからない。View の部品：', [bounds(n) for n in re.findall(r'<node [^>]*class="android.view.View"[^>]*>', xml)][:6]); sys.exit(1)
+    mv = max(cand, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+    print('月の表の位置', mv)
     x1, y1, x2, y2 = mv
     cw = (x2 - x1) / 7
     hh = 26 * dens * scale
