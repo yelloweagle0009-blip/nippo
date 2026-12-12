@@ -194,6 +194,50 @@ sleep 2
 shot 11-alarm-list-off
 has "お休み：.*有給" || ng "有給にした日が、アラームの一覧で「お休み：… 有給」になっていない"
 
+# 4b) 日付を決めた「この日だけのアラーム」（ハジメさんの要望 12/12：前もって〇日の土曜だけ早起きのアラームを仕掛けたい）
+#  5日以上先の土曜を開き、「休み・アラーム」→「この日だけのアラームを作る」→ 保存。
+#  ・作る画面に「〇月〇日（土）だけ鳴らす」と「日付を決めた1回だけ：〇月〇日（土） 6:00 に鳴ります」が出るか
+#  ・Android の目覚ましに、その土曜の 6:00 で登録されるか ・一覧に「〇/〇(土)だけ」、カレンダーのその日に「この日だけのアラーム：6:00」と出るか
+#  ・終わったら消す（ほかの試験に響かないように）
+SATD=$(python3 -c "
+import datetime
+d=datetime.date.today()+datetime.timedelta(days=5)
+while d.weekday()!=5: d+=datetime.timedelta(days=1)
+print(d.year,d.month,d.day)")
+set -- $SATD
+SAT=$(jdn $1 $2 $3); SATM=$2; SATDAY=$3; SATISO=$(printf "%04d-%02d-%02d" $1 $2 $3)
+echo "この日だけのアラームの日：$SATD（$SAT）"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $SAT
+sleep 2
+tap "休み・アラーム" || ng "「休み・アラーム」が押せない（この日だけのアラーム）"
+sleep 2
+tap "^この日だけのアラームを作る" || ng "「この日だけのアラームを作る」が出ない"
+sleep 2
+shot 11b-dated-edit
+has_scroll "${SATM}月${SATDAY}日（土）だけ鳴らす" || ng "作る画面に「${SATM}月${SATDAY}日（土）だけ鳴らす」が出ない"
+has_scroll "日付を決めた1回だけ：${SATM}月${SATDAY}日（土） 6:00 に鳴ります" || ng "作る画面に「日付を決めた1回だけ：${SATM}月${SATDAY}日（土） 6:00 に鳴ります」が出ない"
+tap "^保存" || ng "この日だけのアラームの「保存」が押せない"
+sleep 2
+# 保存するとカレンダーに戻るので、アラームの一覧を開いて確かめる
+tap "\|アラーム$"; sleep 2
+shot 11c-dated-list
+has_scroll "${SATM}/${SATDAY}\(土\)だけ" || ng "アラームの一覧に「${SATM}/${SATDAY}(土)だけ」が出ない"
+adb shell dumpsys alarm | tr -d '\r' > out/dumpsys-alarm-dated.txt
+grep -E "$SATISO 06:00" out/dumpsys-alarm-dated.txt | head -3
+grep -qE "$SATISO 06:00" out/dumpsys-alarm-dated.txt && echo "OK Android の目覚ましに $SATISO 6:00 で登録された" || ng "Android の目覚ましに $SATISO 6:00 が登録されていない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $SAT
+sleep 2
+shot 11d-dated-day
+has_scroll "この日だけのアラーム：6:00" || ng "カレンダーの${SATM}/${SATDAY}に「この日だけのアラーム：6:00」が出ない"
+# 消す
+tap "\|アラーム$"; sleep 2
+tap "${SATM}/${SATDAY}\(土\)だけ" || ng "一覧の「この日だけ」のアラームが開けない"
+sleep 2
+tap "^消す\\|" && sleep 1 && tap "^消す\\|"
+sleep 2
+has "${SATM}/${SATDAY}\(土\)だけ" && ng "この日だけのアラームを消せない"
+# ここはアラームの一覧のまま（次の 5) は一覧から「月〜金」を開く）
+
 # 5) 試しに鳴らす → 鳴っている画面 → 止める
 tap "月〜金" || ng "アラームを開けない"
 sleep 2

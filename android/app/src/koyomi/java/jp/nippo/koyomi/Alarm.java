@@ -21,6 +21,8 @@ public final class Alarm {
     public boolean skipNewYear = false;
     /** 次の1回だけ休む日（日の番号。0 ならなし） */
     public int skipOnce = 0;
+    /** 「日付を決めた1回だけ」のアラームの日（日の番号。0 なら、次にその時刻が来たときの1回）。曜日を決めたアラーム（days != 0）では使わない */
+    public int date = 0;
     public String label = "";
     public int snoozeMin = 5;
     /** スヌーズを何回まで（0=無制限） */
@@ -38,7 +40,7 @@ public final class Alarm {
     public JSONObject toJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("id", id); o.put("on", enabled); o.put("h", hour); o.put("m", minute); o.put("days", days);
-        o.put("skipHol", skipHoliday); o.put("skipOff", skipOffDay); o.put("skipNY", skipNewYear); o.put("skipOnce", skipOnce);
+        o.put("skipHol", skipHoliday); o.put("skipOff", skipOffDay); o.put("skipNY", skipNewYear); o.put("skipOnce", skipOnce); o.put("date", date);
         o.put("label", label); o.put("snooze", snoozeMin); o.put("snoozeMax", snoozeMax); o.put("vib", vibrate);
         o.put("ramp", rampSec); o.put("sound", sound); o.put("vol", volume); o.put("ringMin", ringMin);
         return o;
@@ -48,7 +50,7 @@ public final class Alarm {
         Alarm a = new Alarm();
         a.id = o.optInt("id"); a.enabled = o.optBoolean("on", true); a.hour = o.optInt("h", 6); a.minute = o.optInt("m");
         a.days = o.optInt("days", 0b0111110); a.skipHoliday = o.optBoolean("skipHol", true); a.skipOffDay = o.optBoolean("skipOff", true);
-        a.skipNewYear = o.optBoolean("skipNY", false); a.skipOnce = o.optInt("skipOnce", 0);
+        a.skipNewYear = o.optBoolean("skipNY", false); a.skipOnce = o.optInt("skipOnce", 0); a.date = o.optInt("date", 0);
         a.label = o.optString("label", ""); a.snoozeMin = o.optInt("snooze", 5); a.snoozeMax = o.optInt("snoozeMax", 3);
         a.vibrate = o.optBoolean("vib", true); a.rampSec = o.optInt("ramp", 30); a.sound = o.optString("sound", "");
         a.volume = o.optInt("vol", 80); a.ringMin = o.optInt("ringMin", 10);
@@ -58,6 +60,7 @@ public final class Alarm {
     /** この日（日の番号）に鳴らすか。理由も返す（鳴らすなら null） */
     public String skipReason(int dayNo, Set<Integer> offDays) {
         if (days != 0 && (days & (1 << Koyomi.weekday(dayNo))) == 0) return "曜日";
+        if (days == 0 && date != 0 && dayNo != date) return "日付";
         if (skipOnce == dayNo) return "この日だけ休み";
         if (days != 0) {
             if (skipHoliday) { String h = Koyomi.holiday(dayNo); if (h != null) return h; }
@@ -91,7 +94,7 @@ public final class Alarm {
 
     /** 鳴らす曜日の文字（例：月〜金、毎日、1回だけ） */
     public String daysText() {
-        if (days == 0) return "1回だけ";
+        if (days == 0) return date != 0 ? Ui.shortMd(date) + "だけ" : "1回だけ";
         if (days == 0b1111111) return "毎日";
         if (days == 0b0111110) return "月〜金";
         if (days == 0b1000001) return "土・日";

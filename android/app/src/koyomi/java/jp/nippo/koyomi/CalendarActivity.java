@@ -255,6 +255,18 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         }
         moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
+        // この日だけのアラーム（日付を決めた1回だけ）があれば、時刻を並べる（押すとアラームの一覧）
+        List<Alarm> dated = new ArrayList<>();
+        for (Alarm al : Store.alarms(this)) if (al.enabled && al.days == 0 && al.date == d) dated.add(al);
+        if (!dated.isEmpty()) {
+            Collections.sort(dated, (x, y) -> (x.hour * 60 + x.minute) - (y.hour * 60 + y.minute));
+            StringBuilder sb = new StringBuilder("⏰ この日だけのアラーム：");
+            for (int i = 0; i < dated.size(); i++) sb.append(i > 0 ? "・" : "").append(Ui.hm(dated.get(i).hour, dated.get(i).minute));
+            TextView t = Ui.bold(this, sb + " ›", 15, Ui.PRIMARY);
+            t.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 4));
+            t.setOnClickListener(v -> startActivity(new Intent(this, AlarmListActivity.class)));
+            dayList.addView(t);
+        }
         if (!EventRepo.canRead(this)) {
             TextView t = Ui.text(this, "予定を出すには、カレンダーの許可が要ります（ここを押す）", 15, MonthView.RED);
             t.setPadding(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10));
@@ -420,6 +432,11 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         } else {
             items.add("休みにする（有給・会社の休みなど）");
             acts.add(() -> chooseOffKind(dayNo));
+        }
+        // 前もって「この日だけ」のアラームを仕掛ける（土曜に用事がある日など。同じ日に何個でも作れる）
+        if (dayNo >= EventRepo.today()) {
+            items.add("この日だけのアラームを作る");
+            acts.add(() -> startActivity(new Intent(this, AlarmEditActivity.class).putExtra(AlarmEditActivity.EXTRA_DAY, dayNo)));
         }
         items.add("休みをまとめて登録する（年末年始・GW など）");
         acts.add(() -> startActivity(new Intent(this, OffDaysActivity.class).putExtra(OffDaysActivity.EXTRA_DAY, dayNo)));
