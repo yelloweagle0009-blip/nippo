@@ -103,25 +103,25 @@ public class Radar {
         Collections.sort(out, (x, y) -> Long.compare(x.ms, y.ms));
         return out;
     }
-    // 今後の雨：一番新しい発表（1〜6時間先）と、一番新しい毎正時の発表（7〜15時間先）。after より後の時刻だけ
+    // 今後の雨：時刻ごとに、その時刻を予報している一番新しい発表を使う（10分ごとの発表＝1〜6時間先、毎正時の発表＝7〜15時間先）。after より後の時刻だけ
+    //  2026-12-13 の試験で、毎正時の発表が入れ替わる途中に「一番新しい毎正時の発表」だけを見ると5時間先までしか取れなかったので、時刻ごとに選ぶ
     static List<Frame> rasrfFrames(String body, long after) throws Exception {
         JSONArray a = new JSONArray(body);
-        String b1 = "", b2 = "";
+        Map<String, JSONObject> best = new java.util.TreeMap<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i); String bt = o.getString("basetime"), vt = o.getString("validtime");
             if (bt.equals(vt)) continue;   // 解析（実況）は使わない
-            if ("immed".equals(o.optString("member")) && bt.compareTo(b1) > 0) b1 = bt;
-            if ("none".equals(o.optString("member")) && bt.compareTo(b2) > 0) b2 = bt;
+            String m = o.optString("member");
+            if (!"immed".equals(m) && !"none".equals(m)) continue;
+            JSONObject cur = best.get(vt);
+            if (cur == null || bt.compareTo(cur.getString("basetime")) > 0) best.put(vt, o);
         }
-        List<Frame> out = new ArrayList<>(); long end1 = after;
-        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.getJSONObject(i); String bt = o.getString("basetime"), vt = o.getString("validtime"), m = o.optString("member");
-            if (bt.equals(vt) || !bt.equals(pass == 0 ? b1 : b2) || !m.equals(pass == 0 ? "immed" : "none")) continue;
-            long t = utc(vt);
-            if (t <= (pass == 0 ? after : end1)) continue;
-            boolean dup = false; for (Frame f : out) if (f.ms == t) dup = true; if (dup) continue;
-            Frame f = new Frame(); f.base = bt; f.valid = vt; f.member = m; f.ms = t; f.future = true; f.rasrf = true; out.add(f);
-            if (pass == 0) end1 = Math.max(end1, t);
+        List<Frame> out = new ArrayList<>();
+        for (JSONObject o : best.values()) {
+            long t = utc(o.getString("validtime"));
+            if (t <= after) continue;
+            Frame f = new Frame(); f.base = o.getString("basetime"); f.valid = o.getString("validtime"); f.member = o.optString("member");
+            f.ms = t; f.future = true; f.rasrf = true; out.add(f);
         }
         return out;
     }

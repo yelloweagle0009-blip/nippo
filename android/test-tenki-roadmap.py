@@ -177,10 +177,22 @@ if app and matched:
         print(f'    地図の範囲 z{z} 北{N:.4f} 南{S:.4f} 西{Wl:.4f} 東{E:.4f}')
         if not (S < min(float(f[1]) for f in app) and max(float(f[1]) for f in app) < N and Wl < min(float(f[2]) for f in app) and max(float(f[2]) for f in app) < E): ng('地図の範囲に目印が全部入っていない')
         k = (x2 - x1) / (px(E, z) - px(Wl, z))
+        # 丸が重なる所は、アプリが後の番号の丸を横にずらして描く（本当の位置へは細い線）。描いた位置はログの「道路地図の丸|番号|X|Y|本当のX|本当のY」（地図の中の画素）
+        drawn = {}
+        for l in log:
+            if '道路地図の丸|' in l:
+                q = l.split('道路地図の丸|', 1)[1].split('|'); drawn[q[0]] = tuple(map(int, q[1:5]))
+        def where(f):
+            X0 = x1 + (px(float(f[2]), z) - px(Wl, z)) * k; Y0 = y1 + (py(float(f[1]), z) - py(N, z)) * k
+            d = drawn.get(f[0])
+            if not d: return X0, Y0, X0, Y0
+            # アプリの本当の位置と、試験で計算した本当の位置が合っているか（2画素まで）
+            if abs(x1 + d[2] - X0) > 2 or abs(y1 + d[3] - Y0) > 2: ng(f'{f[0]}番の本当の位置がアプリ（{x1 + d[2]},{y1 + d[3]}）と試験（{X0:.0f},{Y0:.0f}）で違う')
+            return x1 + d[0], y1 + d[1], X0, Y0
         seen = 0
         for f in app:
-            lat, lng = float(f[1]), float(f[2])
-            X = x1 + (px(lng, z) - px(Wl, z)) * k; Y = y1 + (py(lat, z) - py(N, z)) * k
+            X, Y, X0, Y0 = where(f)
+            if math.dist((X, Y), (X0, Y0)) / dens > 90: ng(f'{f[0]}番の丸が本当の位置から離れすぎ（{math.dist((X, Y), (X0, Y0)) / dens:.0f}dp）')
             if not (x1 + 14 * dens < X < x2 - 14 * dens and y1 + 14 * dens < Y < min(y2, H) - 14 * dens): print(f'    {f[0]}番は写真の範囲の外'); continue
             want = tuple(int(f[4][-6:][i:i + 2], 16) for i in (0, 2, 4))
             # 丸の中で、数字の白にかからない所（中心から左右に 7dp）
@@ -191,7 +203,9 @@ if app and matched:
             else: ng(f'{f[0]}番の目印の丸が、その位置にその色で描かれていない')
         if seen: print(f'OK 写真の目印の丸 {seen} 個がデータの位置にある')
         # 目印どうしが重なっていないか（丸の直径 24dp より離れているか）
-        P = [(x1 + (px(float(f[2]), z) - px(Wl, z)) * k, y1 + (py(float(f[1]), z) - py(N, z)) * k) for f in app]
+        P = [where(f)[:2] for f in app]
+        moved = [f[0] for f in app if f[0] in drawn and drawn[f[0]][:2] != drawn[f[0]][2:]]
+        if moved: print(f'    重なるのでずらして描いた丸：{"・".join(moved)}番（本当の位置へは線）')
         close = [(i + 1, j + 1, math.dist(P[i], P[j]) / dens) for i in range(len(P)) for j in range(i + 1, len(P)) if math.dist(P[i], P[j]) / dens < 24]
         if close: ng('目印の丸が重なっている：' + '、'.join(f'{a}番と{b}番（{d:.0f}dp）' for a, b, d in close))
         elif len(P) > 1: print(f'OK 目印の丸どうしは重なっていない（一番近い所で {min(math.dist(P[i], P[j]) for i in range(len(P)) for j in range(i + 1, len(P))) / dens:.0f}dp）')

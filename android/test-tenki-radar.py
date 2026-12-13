@@ -83,5 +83,9 @@ else:
         miss = [x for x in ras if (x[0].split('.')[2], x[0].split('.')[1], x[1]) not in have]
         # 試験が読んだ時にはもう新しい発表に入れ替わっていることがあるので、無いものは「古くなった」とだけ書く
         print(f'（今後の雨：アプリが使った {len(ras)}枚のうち、今の気象庁の一覧にもあるもの {len(ras) - len(miss)}枚）')
+        g = {}
+        for o in tt:
+            if o['basetime'] != o['validtime']: g.setdefault((o['basetime'], o['member']), []).append(o['validtime'])
+        for (b, m), v in sorted(g.items()): print(f'    気象庁の一覧 {b} {m}：{len(v)}枚 {min(v)}〜{max(v)}')
     except Exception as e: print('（今後の雨の一覧が試験の側で読めなかった）', e)
 sys.exit(0 if ok else 1)
