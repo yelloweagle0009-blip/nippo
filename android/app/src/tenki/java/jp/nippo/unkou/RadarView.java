@@ -110,13 +110,36 @@ public class RadarView extends View {
                 ln.setColor(pn.color); ln.setStrokeWidth(dp(5)); c.drawPath(path, ln);
             }
             Paint num = new Paint(Paint.ANTI_ALIAS_FLAG); num.setTypeface(Typeface.DEFAULT_BOLD); num.setColor(Color.WHITE); num.setTextSize(dp(13)); num.setTextAlign(Paint.Align.CENTER);
+            // 丸どうしが重なる所（同じ所の別の規制など）は、後の番号の丸を横にずらし、本当の位置へ細い線を引く
+            java.util.List<float[]> placed = new java.util.ArrayList<>();
+            Paint lead = new Paint(Paint.ANTI_ALIAS_FLAG); lead.setStyle(Paint.Style.STROKE); lead.setStrokeCap(Paint.Cap.ROUND);
             for (Pin pn : roads) {
                 if (Double.isNaN(pn.lat)) continue;
-                float X = (float) ((Radar.px(pn.lng, z) - x0) * k), Y = (float) ((Radar.py(pn.lat, z) - y0) * k);
+                float X0 = (float) ((Radar.px(pn.lng, z) - x0) * k), Y0 = (float) ((Radar.py(pn.lat, z) - y0) * k);
+                float X = X0, Y = Y0;
+                search:
+                for (int ring = 0; ring <= 3; ring++) {
+                    int steps = ring == 0 ? 1 : 12;
+                    for (int a = 0; a < steps; a++) {
+                        double ang = Math.toRadians(-90 + a * 360.0 / steps);
+                        float cx = X0 + (float) (Math.cos(ang) * dp(28) * ring), cy = Y0 + (float) (Math.sin(ang) * dp(28) * ring);
+                        if (cx < dp(14) || cx > W - dp(14) || cy < dp(14) || cy > H - dp(14)) continue;
+                        boolean ok = true;
+                        for (float[] q : placed) if (Math.hypot(q[0] - cx, q[1] - cy) < dp(26)) { ok = false; break; }
+                        if (ok) { X = cx; Y = cy; break search; }
+                    }
+                }
+                placed.add(new float[]{X, Y});
                 p.setAlpha(255); p.setStyle(Paint.Style.FILL);
+                if (X != X0 || Y != Y0) {
+                    lead.setColor(Color.WHITE); lead.setStrokeWidth(dp(4)); c.drawLine(X0, Y0, X, Y, lead);
+                    lead.setColor(pn.color); lead.setStrokeWidth(dp(2)); c.drawLine(X0, Y0, X, Y, lead);
+                    p.setColor(Color.WHITE); c.drawCircle(X0, Y0, dp(4), p); p.setColor(pn.color); c.drawCircle(X0, Y0, dp(3), p);
+                }
                 p.setColor(Color.WHITE); c.drawCircle(X, Y, dp(12), p);
                 p.setColor(pn.color); c.drawCircle(X, Y, dp(10), p);
                 c.drawText(String.valueOf(pn.no), X, Y + dp(4.5f), num);
+                android.util.Log.i("tenki", "道路地図の丸|" + pn.no + "|" + Math.round(X) + "|" + Math.round(Y) + "|" + Math.round(X0) + "|" + Math.round(Y0));
             }
         }
         // 出典（左下）
