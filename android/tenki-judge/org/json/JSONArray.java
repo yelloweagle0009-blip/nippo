@@ -13,4 +13,6 @@ public class JSONArray { ArrayList<Object> l=new ArrayList<>();
   public boolean isNull(int i){return i>=l.size()||l.get(i)==JSONObject.NULL||l.get(i)==null;}
   public double optDouble(int i){Object o=i<l.size()?l.get(i):null; if(o instanceof Number)return ((Number)o).doubleValue(); if(o instanceof String)try{return Double.parseDouble((String)o);}catch(Exception e){} return Double.NaN;}
   public JSONArray put(Object o){l.add(o);return this;}
+  public String optString(int i,String d){Object o=i<l.size()?l.get(i):null; return o==null||o==JSONObject.NULL?d:o.toString();}
+  public JSONObject optJSONObject(int i){Object o=i<l.size()?l.get(i):null; return o instanceof JSONObject?(JSONObject)o:null;}
 }

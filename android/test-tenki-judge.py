@@ -73,6 +73,18 @@ def road_now(x):
               'start_time': str(NOW // 1000 - 3600), 'end_time': '', 'kaijo': '未定', 'ukairo': ''})
 scenario('国道137号が今通行止め', case('road', lambda d: rw(d, 'rd.json', road_now)), NOW,
          {'御坂峠ルート': '赤'}, {'御坂峠ルート': '規制：【137号】：全面通行止'})
+#  2-5b 県道714号（2026-12-13 に正式ルートに加わった、小立の道）が今通行止め → 赤
+def road_714(x):
+    x.append({'rosen': '【714号】', 'naiyou': '全面通行止', 'genin': '工事', 'kubun': '16', 'lat': '35.497', 'lng': '138.757',
+              'start_time': str(NOW // 1000 - 3600), 'end_time': '', 'kaijo': '未定', 'ukairo': ''})
+scenario('県道714号が今通行止め', case('road714', lambda d: rw(d, 'rd.json', road_714)), NOW,
+         {'御坂峠ルート': '赤'}, {'御坂峠ルート': '規制：【714号】：全面通行止'})
+#  2-5c 「134号」は「34号」と数字の続きなので、正式ルートの道として拾わない
+def road_134(x):
+    x.append({'rosen': '【134号】', 'naiyou': '全面通行止（134号）', 'genin': '工事', 'kubun': '16', 'lat': '35.60', 'lng': '138.63',
+              'start_time': str(NOW // 1000 - 3600), 'end_time': '', 'kaijo': '未定', 'ukairo': ''})
+scenario('134号は34号として拾わない', case('road134', lambda d: rw(d, 'rd.json', road_134)), NOW,
+         None, None, {'御坂峠ルート': '全面通行止（134号）'})
 #  2-6 国道137号が凍結で通行止め → 赤（雪・凍結の規制）
 def road_ice(x):
     x.append({'rosen': '【137号】', 'naiyou': 'チェーン規制', 'genin': '路面凍結', 'kubun': '16', 'lat': '35.5585623', 'lng': '138.7654915',

@@ -33,7 +33,9 @@ def reading(kind, mark, bv):
     base, valid = bv.split('/')
     lat, lng = MARKS[mark]
     gx, gy = px(lng, Z), py(lat, Z); tx, ty = int(gx // 256), int(gy // 256)
-    if kind == '雨': url = f'https://www.jma.go.jp/bosai/jmatile/data/nowc/{base}/none/{valid}/surf/hrpns/{Z}/{tx}/{ty}.png'
+    if kind == '雨' and base.startswith('rasrf.'):   # 今後の雨（1時間雨量の予報）。アプリは rasrf.{member}.{basetime} と書く
+        _, mem, b = base.split('.'); url = f'https://www.jma.go.jp/bosai/jmatile/data/rasrf/{b}/{mem}/{valid}/surf/rasrf/{Z}/{tx}/{ty}.png'
+    elif kind == '雨': url = f'https://www.jma.go.jp/bosai/jmatile/data/nowc/{base}/none/{valid}/surf/hrpns/{Z}/{tx}/{ty}.png'
     else: url = f'https://www.jma.go.jp/bosai/jmatile/data/snow/{base}/none/{valid}/surf/snowd/{Z}/{tx}/{ty}.png'
     im = tile(url)
     if im is None: return -2
@@ -64,4 +66,22 @@ for (kind, mark), (bv, c0, mx) in lastsum.items():
     if bv and last.get((kind, mark, bv)) != c0: print(f'NG {kind} {mark} の「今」{c0} が読み取りと違う'); ok = False
     if mx != max(want_mx, c0): print(f'NG {kind} {mark} の「一番」{mx} が読み取りの最大 {want_mx} と違う'); ok = False
 print('OK レーダーのまとめ（今・一番強い／深い）' if ok else 'NG レーダーのまとめ')
+# 雨の予報が「今後の雨」で何時間先まであるか：気象庁の targetTimes を試験の側で読み、アプリが読んだ時刻の並びと照らす
+import json, datetime
+def utc(s): return datetime.datetime.strptime(s, '%Y%m%d%H%M%S')
+ras = sorted({(b, v) for (k, m, b, v) in [(k, m, *bv.split('/')) for (k, m, bv) in last] if k == '雨' and b.startswith('rasrf.')}, key=lambda x: x[1])
+now_bv = [bv for (k, m), (bv, c0, mx) in lastsum.items() if k == '雨' and bv]
+if not ras: print('NG 今後の雨（1時間雨量の予報）の読み取りがアプリのログに無い'); ok = False
+else:
+    cur = utc(now_bv[0].split('/')[1]) if now_bv else None
+    lead = (utc(ras[-1][1]) - cur).total_seconds() / 3600 if cur else 0
+    good = lead >= 12
+    print(f'{"OK" if good else "NG"} 雨の予報は今から {lead:.1f} 時間先まで（今後の雨 {len(ras)}枚。12時間以上のはず）'); ok &= good
+    try:
+        tt = json.loads(urllib.request.urlopen(urllib.request.Request('https://www.jma.go.jp/bosai/jmatile/data/rasrf/targetTimes.json', headers=UA), timeout=30).read())
+        have = {(o['basetime'], o['member'], o['validtime']) for o in tt}
+        miss = [x for x in ras if (x[0].split('.')[2], x[0].split('.')[1], x[1]) not in have]
+        # 試験が読んだ時にはもう新しい発表に入れ替わっていることがあるので、無いものは「古くなった」とだけ書く
+        print(f'（今後の雨：アプリが使った {len(ras)}枚のうち、今の気象庁の一覧にもあるもの {len(ras) - len(miss)}枚）')
+    except Exception as e: print('（今後の雨の一覧が試験の側で読めなかった）', e)
 sys.exit(0 if ok else 1)

@@ -20,8 +20,16 @@ PLACES = [('実家', '韮崎市', '1920700', '190010', '49086', '49142'), ('自�
 NAME = {'49086': '韮崎', '49142': '甲府', '49251': '河口湖'}
 AREA = {'190010': '中・西部', '190020': '東部・富士五湖'}
 # 大型トラックの正式な運行ルート（2026-12-09 ハジメさんの Google マップの画面）の道の名前と、ルートが通る範囲
-ROUTE_WORDS = ['137号', '１３７号', '139号', '１３９号', '707号', '７０７号', '305号', '３０５号', '富士パノラマライン', '横町バイパス', '御坂みち', '圭林', '河口湖大橋']
-def route_name(s): return any(w in s for w in ROUTE_WORDS)
+#  （2026-12-13 の画面で 県道34号・714号・白木里宮線 が加わった。番号は前に別の数字が付いていないものだけ）
+ROUTE_WORDS = ['137号', '１３７号', '139号', '１３９号', '707号', '７０７号', '714号', '７１４号', '34号', '３４号', '305号', '３０５号',
+               '富士パノラマライン', '横町バイパス', '御坂みち', '圭林', '笛吹ライン', '白木里宮', '河口湖大橋']
+import re
+def route_name(s):
+    for w in ROUTE_WORDS:
+        for m in re.finditer(re.escape(w), s):
+            if w[0].isdigit() and m.start() > 0 and s[m.start() - 1].isdigit(): continue
+            return True
+    return False
 def route_area(lat, lng): return 35.46 <= lat <= 35.66 and 138.60 <= lng <= 138.80
 R139 = ['139号', '１３９号', '富士パノラマライン', '横町バイパス']
 def route_ok(road, lat, lng):  # 国道139号は勝山より東（東経138.72以上）だけ。アプリの routeOk と同じ
@@ -143,6 +151,8 @@ def check(name, blk_prefix, make):
     print(f'NG {name}'); [print('   ', t) for t in tried]; ok = False
 
 J = lambda d, f: json.load(open(f'{d}/{f}', encoding='utf-8'))
+# 正式ルートの向き（行き＝境川→勝山、帰りは逆。2026-12-13 のハジメさんの Google マップの画面）
+check('御坂峠 正式ルート（行きの向き）', '御坂峠ルート', lambda d: ['正式ルート：行き 境川→県道34号（圭林バイパス・笛吹ライン）→国道137号（御坂みち）→河口湖大橋→県道707号→県道714号→白木里宮線→国道139号（横町バイパス）→勝山／帰りは同じ道を逆に'])
 check('御坂峠 予報', '御坂峠ルート', lambda d: expect_forecast(J(d, 'fc.json'), '190020', '49251'))
 check('御坂峠 アメダス河口湖', '御坂峠ルート', lambda d: expect_amedas(d, '49251', '49251'))
 check('御坂峠 道路規制', '御坂峠ルート', lambda d: expect_road(J(d, 'rd.json')))
@@ -152,6 +162,81 @@ for n, c, city, area, t_id, s_id in PLACES:
     check(f'{n} 警報・注意報', f'{n}（{c}）', lambda d, city=city, c=c: expect_warn(J(d, 'wn.json'), city, c))
     check(f'{n} 予報', f'{n}（{c}）', lambda d, area=area: expect_forecast(J(d, 'fc.json'), area, None))
     check(f'{n} アメダス', f'{n}（{c}）', lambda d, t_id=t_id, s_id=s_id: expect_amedas(d, t_id, s_id))
+
+# ===== この先の天気（早期注意情報・週間天気予報・2週間気温予報・天気概況） =====
+#  天気の番号と言葉の対応は、気象庁の天気予報のページ（HTML）の中の表 TELOPS を、試験の側で別に読んで使う
+def telops():
+    import urllib.request
+    h = urllib.request.urlopen(urllib.request.Request('https://www.jma.go.jp/bosai/forecast/', headers={'User-Agent': 'Mozilla/5.0 (Linux; Android 14) nippo-tenki-test'}), timeout=30).read().decode('utf-8')
+    i = h.index('TELOPS='); j = h.index('}', i)
+    body = h[i + 7:j + 1]
+    out = {}
+    for m in re.finditer(r'(\d+):\[("[^"]*"),("[^"]*"),("[^"]*"),("[^"]*")', body): out[m.group(1)] = json.loads(m.group(5))
+    return out
+try: TELOPS = telops(); print(f'（天気の番号と言葉の表を気象庁のページから読んだ：{len(TELOPS)}件）')
+except Exception as e: TELOPS = None; print('NG 気象庁のページから天気の表が読めない', e); ok = False
+def d_(iso): return datetime.datetime.fromisoformat(iso).astimezone(JST)
+def ymd(t): return f'{t.day}日({YOUBI[t.weekday()]})'
+def expect_outlook(d):
+    out = []
+    pb = J(d, 'pb.json')
+    out.append(f'早期注意情報（警報級の可能性） 山梨県　{when(d_(pb[0]["reportDatetime"]))} 発表')
+    hits, until = [], None
+    names = {'190010': '中・西部', '190020': '東部・富士五湖', '190000': '山梨県'}
+    for part in pb:
+        for ts in part['timeSeries']:
+            tda = ts.get('timeDefineArray', [])
+            for ar in ts['areas']:
+                for pr in ar.get('properties', []):
+                    for i, v in enumerate(pr.get('probabilities', [])):
+                        if i >= len(tda): continue
+                        st = d_(tda[i]['dateTime']); du = tda[i]['duration']
+                        hrs = int(du[2:-1]) if du.startswith('PT') else int(du[1:-1]) * 24
+                        en = st + datetime.timedelta(hours=hrs)
+                        until = en if until is None or en > until else until
+                        if not v: continue
+                        sp = ymd(st) if hrs >= 24 else f'{ymd(st)} {st.hour}〜{en.hour if en.hour else 24}時'
+                        hits.append(f'　・{names.get(ar["code"], ar["code"])} {sp} {pr["type"].replace("の警報級の可能性", "")}［{v}］')
+    if hits: out += hits
+    else:
+        last = until - datetime.timedelta(milliseconds=1)
+        out.append(f'　［高］［中］の日：なし（{last.day}日まで）')
+    for ar in pb[0]['timeSeries'][0]['areas']:
+        if 'text' in ar: out.append('　' + ar['text'].strip())
+    fc = J(d, 'fc.json'); w = fc[1]
+    a0 = w['timeSeries'][0]['areas'][0]; a1 = w['timeSeries'][1]['areas'][0]
+    out.append(f'週間天気予報 {a0["area"]["name"]}　{when(d_(w["reportDatetime"]))} 発表')
+    for i, td in enumerate(w['timeSeries'][0]['timeDefines']):
+        t = d_(td); s = f'　{ymd(t)} {TELOPS[a0["weatherCodes"][i]]}'
+        if a0['pops'][i]: s += f' 降水確率{a0["pops"][i]}%'
+        if a0['reliabilities'][i]: s += f' 信頼度{a0["reliabilities"][i]}'
+        k = [d_(x).date() for x in w['timeSeries'][1]['timeDefines']].index(t.date())
+        mn, mx = a1['tempsMin'][k], a1['tempsMax'][k]
+        if mn or mx: s += f' {a1["area"]["name"]} 最低{mn + "℃" if mn else "－"}・最高{mx + "℃" if mx else "－"}'
+        out.append(s)
+    tw = J(d, 'tw.json'); rd = tw['reportDate']
+    out.append(f'2週間気温予報 甲府　{rd["dd"]}日 {rd["hh"]}時00分 更新（かっこの中は平年と比べて）')
+    RANK = {-2: 'かなり低い', -1: '低い', 0: '平年並', 1: '高い', 2: 'かなり高い'}
+    def v_(x): f = x['fcst']; return str(int(f)) if float(f) == int(f) else str(f)
+    for key, avg in (('wk1', False), ('wk2', True)):
+        days = {}
+        for x in tw.get(key, []):
+            if 'fcst' not in x or x['elem'] not in (2, 3): continue
+            days.setdefault(datetime.date(x['yy'], x['mm'], x['dd']), {})[x['elem']] = x
+        for day in sorted(days):
+            if avg: s = f'　{(day - datetime.timedelta(days=2)).day}〜{(day + datetime.timedelta(days=2)).day}日の5日間平均'
+            else: s = f'　{day.day}日({YOUBI[day.weekday()]})'
+            if 2 in days[day]: s += f' 最高{v_(days[day][2])}℃（{RANK[days[day][2]["rank"]]}）'
+            if 3 in days[day]: s += f' 最低{v_(days[day][3])}℃（{RANK[days[day][3]["rank"]]}）'
+            out.append(s)
+    ov = J(d, 'ov.json')
+    out.append(f'天気概況 {ov["publishingOffice"]}　{when(d_(ov["reportDatetime"]))} 発表')
+    for l in ov['text'].split('\n'):
+        t = l.replace('\u3000', ' ').strip()
+        if t: out.append('　' + t)
+    return out
+if TELOPS: check('この先の天気（早期注意・週間・2週間・天気概況）', 'この先の天気', expect_outlook)
+
 if '更新できません' in screen or 'まだ読めていません' in screen or '失敗' in screen: print('NG 読めなかったデータがある'); ok = False
 print('すべて一致' if ok else '一致しないものがある')
 sys.exit(0 if ok else 1)

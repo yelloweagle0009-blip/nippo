@@ -23,8 +23,9 @@ import java.util.Map;
 
 public class TenkiData {
     static final String TAG = "tenki";
-    static final String[] SRC = {"fc", "wn", "am", "rd", "jt"};
-    static final int[] EVERY_MIN = {30, 10, 10, 10, 10};
+    // ov＝天気概況、pb＝早期注意情報、tw＝2週間気温予報（甲府）。週間天気予報は fc の中にある
+    static final String[] SRC = {"fc", "wn", "am", "rd", "jt", "ov", "pb", "tw"};
+    static final int[] EVERY_MIN = {30, 10, 10, 10, 10, 30, 30, 60};
     static final Object LOCK = new Object();   // 画面・小窓・知らせが同時に読まないように
 
     final Context c;
@@ -80,6 +81,9 @@ public class TenkiData {
         switch (k) {
             case "fc": { String s = get(Tenki.FORECAST); Tenki.forecast(s); return s; }
             case "wn": { String s = get(Tenki.WARNING); Tenki.warning(s); return s; }
+            case "ov": { String s = get(Outlook.OVERVIEW); Outlook.overview(s); return s; }
+            case "pb": { String s = get(Outlook.PROB); Outlook.prob(s); return s; }
+            case "tw": { String s = get(Outlook.TWOWEEK); Outlook.two(s); return s; }
             case "rd": { String s = get(Tenki.ROAD); Tenki.road(s); return s; }
             case "jt": {
                 // JARTIC の画面と同じく、時刻を付けて読む（付けないと、途中の置き場に残った古い版が返ることがある。2026-12-09 の試験で5分古い版が返った）
@@ -113,6 +117,7 @@ public class TenkiData {
 
     static class Data {
         Tenki.Forecast fc; Tenki.Warn wn; Tenki.Road rd; Tenki.Jartic jt;
+        Outlook.Week wk; Outlook.Overview ov; Outlook.Prob pb; Outlook.Two tw;
         Map<String, Tenki.Obs> obs = new java.util.HashMap<>();
         String err = "";
         long now;
@@ -127,6 +132,10 @@ public class TenkiData {
         Data d = new Data();
         d.now = System.currentTimeMillis();
         try { String s = load("fc"); if (s != null) d.fc = Tenki.forecast(s); } catch (Exception e) { d.err += "天気予報の読み取りに失敗：" + e + "\n"; }
+        try { String s = load("fc"); if (s != null) d.wk = Outlook.week(s); } catch (Exception e) { d.err += "週間天気予報の読み取りに失敗：" + e + "\n"; }
+        try { String s = load("ov"); if (s != null) d.ov = Outlook.overview(s); } catch (Exception e) { d.err += "天気概況の読み取りに失敗：" + e + "\n"; }
+        try { String s = load("pb"); if (s != null) d.pb = Outlook.prob(s); } catch (Exception e) { d.err += "早期注意情報の読み取りに失敗：" + e + "\n"; }
+        try { String s = load("tw"); if (s != null) d.tw = Outlook.two(s); } catch (Exception e) { d.err += "2週間気温予報の読み取りに失敗：" + e + "\n"; }
         try { String s = load("wn"); if (s != null) d.wn = Tenki.warning(s); } catch (Exception e) { d.err += "警報・注意報の読み取りに失敗：" + e + "\n"; }
         try { String s = load("rd"); if (s != null) d.rd = Tenki.road(s); } catch (Exception e) { d.err += "道路規制の読み取りに失敗：" + e + "\n"; }
         try { String s = load("jt"); if (s != null) { JSONObject o = new JSONObject(s); d.jt = Tenki.jartic(o.getString("offer"), o.getString("r19")); } } catch (Exception e) { d.err += "道路交通情報（JARTIC）の読み取りに失敗：" + e + "\n"; }

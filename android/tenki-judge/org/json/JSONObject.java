@@ -16,6 +16,9 @@ public class JSONObject { public static final Object NULL=new Object(){public St
   public String optString(String k){Object o=m.get(k); return o==null?"":o.toString();}
   public long optLong(String k){Object o=m.get(k); if(o instanceof Number)return ((Number)o).longValue(); try{return Long.parseLong(o.toString());}catch(Exception e){return 0;}}
   public int getInt(String k){return ((Number)m.get(k)).intValue();}
+  public int optInt(String k){return optInt(k,0);}
+  public int optInt(String k,int d){Object o=m.get(k); if(o instanceof Number)return ((Number)o).intValue(); try{return Integer.parseInt(o.toString());}catch(Exception e){return d;}}
+  public double optDouble(String k){Object o=m.get(k); if(o instanceof Number)return ((Number)o).doubleValue(); try{return Double.parseDouble(o.toString());}catch(Exception e){return Double.NaN;}}
   public Iterator<String> keys(){return m.keySet().iterator();}
   public JSONObject put(String k,Object v){m.put(k,v);return this;}
 }
