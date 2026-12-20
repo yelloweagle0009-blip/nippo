@@ -1,5 +1,5 @@
 #!/bin/bash
-# こよみ（カレンダー＋アラーム）を、エミュレーター（パソコンの中の Android）で試す
+# お守りことば（旧名 ズバリ暦・こよみ：毎日の言葉＋カレンダー＋アラーム）を、エミュレーター（パソコンの中の Android）で試す
 #  1) カレンダーが出るか（今月・祝日の多い月）  2) 予定を足すと Google カレンダーと同じ所に入るか
 #  3) アラームを作ると Android の目覚ましに登録されるか  4)「自分の休み」にした日は「お休み」と出るか
 #  5) 試しに鳴らす → 鳴っている画面が出て、止めると消えるか  6) ウィジェットを置けるか
@@ -40,6 +40,8 @@ EOF
   echo "見つからない：$1"; return 1
 }
 has(){ dump; grep -q -E "$1" out/ui.xml; }
+# 字そのまま（正規表現にしない）で探す。言葉には「？」「（」などが入るため
+hasF(){ dump; grep -q -F -- "$1" out/ui.xml; }
 # 見つからなければ下へ動かして探す（最大4回）
 has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; has "$1" && return 0; echo "「$1」が見つからない。最後の画面の字："; grep -o 'text="[^"]*"' out/ui.xml | head -40; return 1; }
 top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
@@ -75,20 +77,23 @@ shot 3-2026-05
 has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出ない"
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
 shot 4-2026-12-09
-has "大安" || ng "2026/12/9（大安）を開いても「大安」が出ない"
-# テスターの指摘（12/12）の見た目の3つ
-#  ・月の形が六曜の文字にかからないか（2026年12月は2けたの日にも月の形が出る。12月は5行）
+# 2026/12/9 は偉人の言葉の日（4日に1日）：芥川龍之介『侏儒の言葉』（青空文庫の本文で確かめた言葉）
+hasF "人生は一箱のマッチに似ている。" || ng "2026/12/9 に偉人の言葉（芥川龍之介『侏儒の言葉』）が出ない"
+hasF "― 芥川龍之介『侏儒の言葉』" || ng "2026/12/9 に「― 芥川龍之介『侏儒の言葉』」が出ない"
+hasF "今の心配ごと、重く考えすぎていない？" || ng "2026/12/9 の言葉に問いかけが付いていない"
+# 占い・暦の吉凶・月はもう出さない（2026/12/9 は前の版では大安）
+has "大安|仏滅|先勝|友引|先負|赤口|月齢|ズバリ|運勢" && ng "六曜・月齢・ズバリ・運勢のどれかがまだ出ている"
 D0=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
-python3 android/test-koyomi-look.py moon out/koyomi-4-2026-12-09.png out/ui.xml $D0 1.05 5 || ng "月の形が六曜の文字にかかっている"
 #  ・上の緑の帯の高さが、カレンダー・設定・アラームの画面で同じ（56dp）か
 CALBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4-2026-12-09.png $D0)
 tap "\|設定$" || ng "「⚙」が押せない"
 sleep 2
 shot 4b-settings
 SETBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4b-settings.png $D0)
-#  ・設定の「自分の占いを見る」が1行に収まっているか（前は「る）」だけ次の行に残っていた）
-has "自分の占いを見る" || ng "設定に「自分の占いを見る」が無い"
-python3 android/test-koyomi-look.py oneline out/ui.xml $D0 "自分の占いを見る" || ng "設定の「自分の占いを見る」が1行に収まっていない"
+#  ・設定の「お気に入りの言葉を読む」が1行に収まっているか。占い・六曜・旧暦・月の設定はもう無い
+has "お気に入りの言葉を読む" || ng "設定に「お気に入りの言葉を読む」が無い"
+python3 android/test-koyomi-look.py oneline out/ui.xml $D0 "お気に入りの言葉を読む" || ng "設定の「お気に入りの言葉を読む」が1行に収まっていない"
+has "自分の占い|六曜|旧暦|吉日|満ち欠け" && ng "設定に占い・六曜・旧暦・吉日・月の項目がまだある"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap "\|アラーム$" || ng "「⏰」が押せない"
 sleep 2
@@ -246,6 +251,10 @@ sleep 4
 shot 12-ringing
 top | tee out/top-ring.txt
 grep -q RingActivity out/top-ring.txt || ng "鳴っている画面が出ない"
+# 鳴っている画面に、今日のお守りことばが出るか（アプリが出した言葉を記録から取り、画面の字と照らす）
+RW=$(adb logcat -d -s koyomi:I | tr -d '\r' | grep -o "鳴る画面の言葉：.*" | tail -1 | sed 's/^鳴る画面の言葉：//' | cut -c1-12)
+echo "鳴る画面の言葉の頭：$RW"
+[ -n "$RW" ] && hasF "$RW" || ng "鳴っている画面に今日のお守りことばが出ない"
 adb shell dumpsys audio > out/dumpsys-audio.txt
 grep -i -E "USAGE_ALARM|usage=4" out/dumpsys-audio.txt | head -5
 tap "^止める\|" || ng "「止める」が押せない"
@@ -254,31 +263,62 @@ shot 13-stopped
 top | grep -q RingActivity && ng "止めても鳴っている画面が消えない"
 adb shell dumpsys activity services $P | grep -q RingService && ng "止めても音の係が止まらない"
 
-# 7) 暦注：2026/12/16 は天赦日・一粒万倍日（国立国会図書館の決め方／ベストカレンダーの一覧と同じ）、12/24 は満月
+# 7) お守りことばと年中行事
+#  ・行事の日は、その日の言葉が先に出る：2026/12/22 冬至、2027/2/3 節分（立春 2/4 の前日）、2026/5/10 母の日（5月の第2日曜）
+#  ・2026/7/26 は夏の土用の丑の日（太陽の位置と日の十二支で計算。2026年は7月26日の1回）
+for c in "2026 12 22|冬至|一年で一番夜が長い日。" "2027 2 3|節分|季節の変わり目は、心も体も揺れやすい。" "2026 5 10|母の日|当たり前にしてもらってきたことは、数えきれない。" "2026 7 26|土用の丑の日|ほんとうに人間はいいものかしら。"; do
+  IFS='|' read -r YMD EV WD <<< "$c"
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn $YMD) >/dev/null
+  sleep 2
+  shot "16-event-${YMD// /-}"
+  hasF "$EV" || ng "$YMD に行事「$EV」が出ない"
+  hasF "$WD" || ng "$YMD の言葉が「$WD」になっていない"
+done
+hasF "― 新美南吉『手袋を買いに』" || ng "2026/7/26 の偉人の言葉に「― 新美南吉『手袋を買いに』」が出ない"
+# 2026/12/16（水）は強みの言葉。前の版の天赦日・一粒万倍日は出さない
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
 sleep 2
-shot 16-tensha
-has "天赦日" || ng "2026/12/16 に「天赦日」が出ない"
-has "一粒万倍日" || ng "2026/12/16 に「一粒万倍日」が出ない"
-has "甲子の日" || ng "2026/12/16 に「甲子の日」が出ない"
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 24)
+shot 17-word
+hasF "週の真ん中は、疲れが出やすい。" || ng "2026/12/16 の言葉が「週の真ん中は、疲れが出やすい。」になっていない"
+has "天赦日|一粒万倍日|甲子の日" && ng "2026/12/16 に暦の吉日がまだ出ている"
+# 言葉を押すと、全文と今夜のひとこと
+tap "^週の真ん中は" || ng "言葉が押せない"
 sleep 2
-shot 17-fullmoon
-has "満月（10:28）" || ng "2026/12/24 に「満月（10:28）」が出ない（国立天文台：10時28分）"
-# 月の満ち欠けの画面（月の絵を押す）
-tap "\|月の満ち欠け$" || ng "月の絵が押せない"
+shot 18-word-dialog
+has "今夜のひとこと" || ng "言葉を押しても「今夜のひとこと」が出ない"
+tap "^閉じる" || adb shell input keyevent KEYCODE_BACK
+sleep 1
+# お気に入り：♡ を押すと ♥ になり、設定の「お気に入りの言葉を読む」に出る。終わったら外す
+tap "^♡ お気に入り" || ng "「♡ お気に入り」が押せない"
 sleep 2
-shot 18-moon
-has "月齢 15.1　満月 10:28" || ng "月の満ち欠けの画面に 12/24 の満月（月齢15.1・10:28）が出ない"
+has "♥ お気に入り" || ng "お気に入りに入れても「♥ お気に入り」にならない"
+tap "\|設定$" || ng "「⚙」が押せない（お気に入り）"
+sleep 2
+tap "お気に入りの言葉を読む" || ng "「お気に入りの言葉を読む」が押せない"
+sleep 2
+shot 18b-favs
+hasF "週の真ん中は、疲れが出やすい。" || ng "お気に入りの一覧に入れた言葉が出ない"
+tap "^閉じる" || adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_BACK; sleep 1
-# 暦の言葉の意味（日付の欄を押す）
-tap "押すと言葉の意味" || ng "日付の欄が押せない"
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 2
+tap "^♥ お気に入り" || ng "「♥ お気に入り」が押せない（外す）"
 sleep 2
-shot 19-guide
-has "大安（たいあん）" || ng "意味の画面に大安が出ない"
-has_scroll "天赦日（てんしゃにち）" || ng "意味の画面に天赦日が出ない"
-shot 19b-guide-kichi
+has "♡ お気に入り" || ng "お気に入りから外せない"
+# 何の日？：「12月16日 何の日」を Google で調べる画面（ブラウザ）が開くか
+adb logcat -c
+tap "何の日" || ng "「何の日？」が押せない"
+sleep 4
+shot 19-nannohi
+adb logcat -d -s koyomi:I | tr -d '\r' | grep -F "何の日を検索：https://www.google.com/search?q=12%E6%9C%8816%E6%97%A5+%E4%BD%95%E3%81%AE%E6%97%A5" || ng "「12月16日 何の日」の検索を開いていない"
+adb logcat -d | tr -d '\r' | grep -E "START u0 .*android.intent.action.VIEW" | tail -2
+top | tee out/top-nannohi.txt
+# 試験のエミュレーター（google_apis）にはブラウザが入っていないことがある。入っていれば、開いたところまで確かめる
+BR=$(adb shell cmd package query-activities --brief -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://www.google.com/ | tr -d '\r' | grep -v -i "no activities" | grep "/" | head -3)
+echo "https を開けるアプリ：${BR:-（無し）}"
+if [ -n "$BR" ]; then grep -q CalendarActivity out/top-nannohi.txt && ng "「何の日？」を押してもブラウザが開かない"
+else echo "（このエミュレーターにはブラウザが無いので、検索の言葉が正しいところまで確かめた）"; fi
 adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 2
 
 # 8) 仕事の休みをまとめて登録（年末年始）
 tap "\|アラーム$"; sleep 2
@@ -293,71 +333,6 @@ sleep 2
 shot 21-offdays-saved
 has_scroll "年末年始（6日）" || ng "登録した休みの一覧に「年末年始（6日）」が出ない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
-
-# 9) 自分の占い（四柱推命）：生まれを入れる（MiniWebtool の例 1988/4/12 7:30）→ 日主は丁・吉は木と火
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
-sleep 2
-tap "自分の占い" || ng "「自分の占い」が押せない"
-sleep 2
-fill(){ tap "$1" && adb shell input text "$2" && sleep 0.5; }
-fill "^年（例 1990）" 1988 || ng "生まれの「年」の欄が無い"
-fill "^月\\|" 4 || ng "生まれの「月」の欄が無い"
-fill "^日\\|" 12 || ng "生まれの「日」の欄が無い"
-fill "^時（0〜23）" 7 || ng "生まれの「時」の欄が無い"
-fill "^分\\|" 30 || ng "生まれの「分」の欄が無い"
-shot 22-birth
-tap "^決める" || ng "「決める」が押せない"
-sleep 2
-shot 23-fortune
-has "1988年4月12日 7:30 生まれ" || ng "生まれが保存されていない"
-has "日主（あなた自身）は「丁」＝陰の火" || ng "日主が丁（陰の火）になっていない"
-has_scroll "あなたに吉となる五行：木・火" || ng "吉の五行が木・火になっていない"
-shot 24-fortune-2
-# 下の「日ごとの運勢」まで動かして画面を残す（目で確かめるため）
-has_scroll "日ごとの運勢" || ng "日ごとの運勢の一覧が出ない"
-# 5段階の判定（凶・注意・平・吉・大吉、冲・刑も見る）を試験の側で計算し直して照らす
-adb logcat -d -s koyomi:I | tr -d '\r' > out/koyomi-log-fortune.txt
-python3 android/test-koyomi-judge.py out/koyomi-log-fortune.txt || ng "四柱推命の5段階の判定が、試験の側の計算と合わない"
-for k in 1 2 3; do shot "24-fortune-list-$k"; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/4)) 1500; sleep 2; done
-adb shell input keyevent KEYCODE_BACK; sleep 1
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 6)
-sleep 2
-shot 25-calendar-fortune
-has "ズバリ×あなた ★★★☆☆　運勢 大吉・印綬" || ng "2026/12/6 のズバリ×あなたが「★3・運勢 大吉・印綬」になっていない"
-has "ズバリ：始めごとは控えめにする日（不成就日）" || ng "2026/12/6 のズバリが「始めごとは控えめにする日（不成就日）」になっていない"
-# ズバリ：2026/12/16 は天赦日＋一粒万倍日 → 最強の開運日。押すと向いていること・避けたいこと
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
-sleep 2
-has "ズバリ：最強の開運日（天赦日＋一粒万倍日）" || ng "2026/12/16 のズバリが「最強の開運日」になっていない"
-tap "^ズバリ" || ng "ズバリが押せない"
-sleep 2
-shot 26-zubari
-# 12/16（甲子）：天干の甲（木）は吉、地支の子（水）は負担 → 平。暦は最強の開運日 → ★4（2026-12-13 の5段階にしてから）
-has "ズバリ×あなた　★★★★☆" || ng "2026/12/16 のズバリ×あなたが★4になっていない"
-has "あなたの運勢：平" || ng "2026/12/16 のあなたの運勢が「平」になっていない"
-has "勉強・資格・習いごとを始めるのに向く日" || ng "2026/12/16 のズバリ×あなたの説明が出ない"
-has "暦で向いていること" || ng "ズバリを押しても「暦で向いていること」が出ない"
-has "借金" || ng "一粒万倍日の「借金を避ける」が出ない"
-# 説明の下の方も目で確かめるため、実際に動かして画面を残す
-for k in 2 3 4; do adb shell input swipe $((SW/2)) $((SH*2/3)) $((SW/2)) $((SH/4)) 1500; sleep 2; shot "26-zubari-$k"; done
-adb shell input keyevent KEYCODE_BACK; sleep 1
-# 体感の記録 → 合う占いを調べる（2026-12-13）：今日を「○ よかった」にすると、記録 1日・一致 ?／1日 と出るか
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $T
-sleep 2
-adb logcat -c
-tap "\|体感 ○ よかった$" || ng "カレンダーに「この日の体感」の ○ が無い"
-sleep 1
-adb logcat -d -s koyomi:I | tr -d '\r' | grep "体感を記録" || ng "体感が記録されない"
-tap "^この日の体感" || ng "「この日の体感（… 合う占いを調べる）」が押せない"
-sleep 2
-shot 26b-match
-has "記録 1日" || ng "合う占いを調べる画面に「記録 1日」が出ない"
-has "まだ判断できません（あと 29日分" || ng "30日たまる前なのに「まだ判断できません」が出ない"
-has_scroll "一致 [01]／1日" || ng "占いごとの「一致 ?／1日」が出ない"
-adb logcat -d -s koyomi:I | tr -d '\r' | grep "合う占い|" | tail -4
-adb shell input keyevent KEYCODE_BACK; sleep 1
-# 記録を消す（ほかの試験に響かないように）：もう一度 ○ を押す
-tap "\|体感 ○ よかった$"; sleep 1
 
 # 6) ウィジェットを置く（設定 →「月のカレンダーを置く」→ Android の確認で「追加」）。1つ置くとホーム画面に戻るので、毎回設定を開き直す
 N=0
@@ -379,16 +354,17 @@ adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
 # ウィジェットは1〜3ページ目のどこかに置かれる（ホーム画面の空き具合で変わる）。描かれるまで少し待つこともあるので、各ページで2回見る
-ZWPAT="ズバリ (最強の開運日|最上の吉日|吉と凶が重なる|始めごとに最高|始めごと控えめ|何をするにも吉|始めるのに吉|お金のことに吉|静かに過ごす|正午だけ吉|午前中が勝負|午後から動く|祝い事に吉)"
+# 今日のウィジェットに、今日のお守りことばが出るか（アプリが出した言葉を記録から取り、ホーム画面の字と照らす）
+TW=$(adb logcat -d -s koyomi:I | tr -d '\r' | grep -o "今日のウィジェットの言葉：.*" | tail -1 | sed 's/^今日のウィジェットの言葉：//' | cut -c1-10)
+echo "ウィジェットの言葉の頭：$TW"
 ZW=0
 for pg in 1 2 3; do
   [ $pg = 1 ] || { adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3; }
   [ $pg = 2 ] && shot 15b-home-widgets-2
-  for t in 1 2; do has "$ZWPAT" && { ZW=1; break; }; sleep 3; done
-  [ $ZW = 1 ] && { echo "ズバリのウィジェット：$pg ページ目"; break; }
+  for t in 1 2; do [ -n "$TW" ] && hasF "$TW" && { ZW=1; break; }; sleep 3; done
+  [ $ZW = 1 ] && { echo "今日のウィジェット：$pg ページ目"; break; }
 done
-[ $ZW = 1 ] || ng "今日のウィジェットにズバリが出ない"
-echo "最後に見たホーム画面の、ズバリの字："; grep -o 'text="ズバリ[^"]*"' out/ui.xml || { echo "（無し）画面にある字："; grep -o ' text="[^"]\+"' out/ui.xml | head -40; }
+[ $ZW = 1 ] || { ng "今日のウィジェットにお守りことばが出ない"; echo "画面にある字："; grep -o ' text="[^"]\+"' out/ui.xml | head -40; }
 adb shell dumpsys appwidget > out/dumpsys-appwidget.txt
 # 「置かれたウィジェット」（Widgets: の欄）だけを見る（Providers: の欄は、置かなくても載るので見ない）
 sed -n '/^ *Widgets:/,/^ *Hosts:/p' out/dumpsys-appwidget.txt > out/placed-widgets.txt
@@ -396,33 +372,16 @@ echo "---- 置かれたウィジェット"; grep -E "provider=|ProviderId" out/p
 grep -q "MonthWidget" out/placed-widgets.txt || ng "月のウィジェットが置かれていない"
 grep -q "TodayWidget" out/placed-widgets.txt || ng "今日のウィジェットが置かれていない"
 
-# アプリの一覧（ホーム画面を下から上へ）に「ズバリ暦」のアイコンと名前が出るか
+# アプリの一覧（ホーム画面を下から上へ）に「お守りことば」のアイコンと名前が出るか
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input swipe $((SW/2)) $((SH*9/10)) $((SW/2)) $((SH/5)) 400; sleep 3
 shot 27-app-list
-has_scroll "ズバリ暦" || ng "アプリの一覧に「ズバリ暦」が無い"
-# 一覧の下の方（ズバリ暦の名前まで）を目で確かめるため、実際に動かして画面を残す
+has_scroll "お守りことば" || ng "アプリの一覧に「お守りことば」が無い"
+has "ズバリ暦" && ng "アプリの一覧に古い名前「ズバリ暦」が残っている"
+# 一覧の下の方（お守りことばの名前まで）を目で確かめるため、実際に動かして画面を残す
 adb shell input swipe $((SW/2)) $((SH*4/5)) $((SW/2)) $((SH/5)) 1500; sleep 2
 shot 27-app-list-2
 adb shell input keyevent KEYCODE_HOME; sleep 1
-
-# 生まれを消す（プライバシー）：占いの画面の「生まれを消す」→「消す」で、入れる前の画面に戻る
-adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
-sleep 2
-tap "^ズバリ×あなた" || ng "カレンダーの「ズバリ×あなた」が押せない"
-sleep 2
-tap "^自分の占い\\|" || ng "ズバリの説明の「自分の占い」が押せない"
-sleep 2
-# 占いの画面は長いので、一番下の「生まれを消す」が出るまで動かす（最大20回）
-for k in $(seq 1 20); do has 'text="生まれを消す"' && break; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/5)) 400; sleep 1; done
-tap "^生まれを消す" || ng "「生まれを消す」が押せない"
-sleep 1
-shot 28-birth-delete
-tap "^消す" || ng "生まれを消す確認の「消す」が押せない"
-sleep 2
-has "生年月日と生まれた時刻を入れる" || ng "生まれを消しても、入れる前の画面に戻らない"
-shot 28-birth-deleted
-adb shell input keyevent KEYCODE_BACK; sleep 1
 
 # 広告：カレンダーの画面の下に広告（試し用）が出るか。設定には広告の説明が出て、商品が無いときは「広告を消す」のボタンが出ないか
 # GitHub の版（試し用の広告 ID）は、ふだんは広告を出さない（ハジメさん自分用 2026-12-13）。まずそれを確かめてから、test_ads を付けて試し用の広告を出させる
@@ -460,30 +419,23 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "36" ]; then
   adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile hide -e airplane hide >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
-  # 生まれを入れ直す（上で消したため）
-  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 3
-  tap "自分の占い" || ng "（Play の画面）「自分の占い」が押せない"
-  sleep 2
-  fill "^年（例 1990）" 1988; fill "^月\\|" 4; fill "^日\\|" 12; fill "^時（0〜23）" 7; fill "^分\\|" 30
-  tap "^決める" || ng "（Play の画面）「決める」が押せない"
-  sleep 2
-  shot store-4-fortune
-  adb shell input keyevent KEYCODE_BACK; sleep 1
-  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 3
+  # 1) 言葉の日（偉人の言葉）のカレンダー  2) 言葉を押した全文と今夜のひとこと  3) 行事の多い月（2027年2月：節分・バレンタイン）
+  # 4) 目覚ましが鳴った画面（言葉が出る）  5) アラームの一覧  6) ホーム画面のウィジェット
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 13) >/dev/null; sleep 3
   shot store-1-calendar
-  has "ズバリ：最強の開運日" || ng "（Play の画面）カレンダーにズバリが出ない"
-  tap "^ズバリ：" || ng "（Play の画面）ズバリが押せない"
-  sleep 2; shot store-2-zubari
+  hasF "人生を幸福にする為には" || ng "（Play の画面）2026/12/13 の言葉が出ない"
+  tap "^「人生を幸福にする為には" || ng "（Play の画面）言葉が押せない"
+  sleep 2; shot store-2-word
   adb shell input keyevent KEYCODE_BACK; sleep 1
-  tap "^ズバリ×あなた" || ng "（Play の画面）ズバリ×あなたが押せない"
-  sleep 2; shot store-3-awase
-  adb shell input keyevent KEYCODE_BACK; sleep 1
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 2 3) >/dev/null; sleep 3
+  shot store-3-events
   tap "\\|アラーム$" || ng "（Play の画面）アラームが押せない"
   sleep 2; shot store-5-alarm
+  tap "月〜金" && { sleep 2; tap "試しに鳴らす" && { sleep 4; shot store-4-ring; tap "^止める\\|"; sleep 2; }; }
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell input keyevent KEYCODE_HOME; sleep 4
   for pg in 1 2 3 4; do
-    has "$ZWPAT" && { shot store-6-widget; break; }
+    [ -n "$TW" ] && hasF "$TW" && { shot store-6-widget; break; }
     adb shell input swipe $((SW*4/5)) $((SH/2)) $((SW/5)) $((SH/2)) 300; sleep 3
   done
   [ -f out/koyomi-store-6-widget.png ] || ng "（Play の画面）ウィジェットのあるホーム画面が見つからない"
@@ -500,4 +452,4 @@ adb logcat -d | grep -E "AndroidRuntime|$P" | tail -200 > out/logcat.txt
 if grep -q "$P" out/crash.txt; then cat out/crash.txt | tail -60; ng "アプリが落ちた"; fi
 
 if [ -n "$NG" ]; then echo "==== だめだったこと：$NG"; exit 1; fi
-echo "==== ズバリ暦：全部合格"
+echo "==== お守りことば：全部合格"
