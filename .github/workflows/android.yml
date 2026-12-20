@@ -111,7 +111,7 @@ jobs:
           # Play に出さない4つは今までどおり名前が残っているか
           MAP = 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map'
           for name, path in [('待機アラーム', 'app/build/outputs/bundle/taikiRelease/app-taiki-release.aab'),
-                             ('ズバリ暦', 'app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab')]:
+                             ('お守りことば', 'app/build/outputs/bundle/koyomiRelease/app-koyomi-release.aab')]:
               z = zipfile.ZipFile(path)
               m = z.read(MAP).decode('utf-8', 'replace') if MAP in z.namelist() else ''
               renamed = sum(1 for l in m.splitlines() if not l.startswith((' ', '#')) and ' -> ' in l
@@ -359,7 +359,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete koyomi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create koyomi koyomi.apk koyomi-play.aab --repo "${{ github.repository }}" --latest=false --title "ズバリ暦（占いカレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "その日がどんな日かをズバリ教えてくれる占いカレンダー（六曜・吉日・凶日・干支・自分の四柱推命）と、祝日や自分の休みの日は鳴らない目覚ましアラームのアプリです。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。（koyomi-play.aab は Google Play に入れる用のファイルです）"
+          gh release create koyomi koyomi.apk koyomi-play.aab --repo "${{ github.repository }}" --latest=false --title "お守りことば（毎日の言葉＋カレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "毎日ひとつ、心が少し軽くなる言葉が届くカレンダーです。言葉は心理学の研究（気持ちを言葉にする・感謝・親切・強み・小さく決めておく）をもとに書き、著作権の切れた偉人の言葉は青空文庫の本文で確かめて載せています。祝日・年中行事・自分の休みが分かるカレンダーと、休みの日は鳴らない目覚ましアラーム付き。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。（koyomi-play.aab は Google Play に入れる用のファイルです）"
   release:
     needs: [build, test, test36, test-cam]
     if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない

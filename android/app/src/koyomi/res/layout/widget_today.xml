@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ズバリ暦：今日のウィジェット（今日の日付・六曜・祝日・次のアラーム・今日の予定） -->
+<!-- お守りことば：今日のウィジェット（今日の日付・祝日・行事・今日の言葉・次のアラーム・今日の予定） -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:background="@drawable/widget_bg" android:padding="10dp">
@@ -23,9 +23,10 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/holiday" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
             android:textSize="15sp" android:textStyle="bold" android:textColor="#D32F2F" android:maxLines="1" android:ellipsize="end" />
+        <!-- 今日のお守りことば（id は前の版から引き継ぐ） -->
         <TextView android:id="@+id/zubari" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="13sp" android:textStyle="bold" android:textColor="#00796B" android:maxLines="1" android:ellipsize="end"
-            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" />
+            android:textSize="13sp" android:textStyle="bold" android:textColor="#6A4C93" android:maxLines="3" android:ellipsize="end"
+            android:lineSpacingMultiplier="1.05" android:paddingTop="2dp" android:paddingBottom="2dp" />
         <TextView android:id="@+id/kichi" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
             android:textSize="12sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" />

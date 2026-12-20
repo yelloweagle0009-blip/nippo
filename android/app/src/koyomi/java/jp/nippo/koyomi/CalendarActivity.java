@@ -32,9 +32,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
     private int year, month, selected;
     private MonthView mv;
     private TextView title, dayHead, daySub;
-    private MoonView moon;
-    private TextView fortune, zubari;
-    static final int[] TONE_COLOR = {0xFF757575, 0xFF00796B, 0xFF00796B, 0xFFE65100};  // 控えめ・ふつう・よい・とてもよい
+    private TextView wordHead, wordLine, wordAsk, wordCredit, favBtn;
+    private Kotoba.Word word;
     private LinearLayout dayList;
     private ScrollView daySv;
     private android.widget.FrameLayout adBox;
@@ -97,40 +96,63 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(0xFFF5F5F5);
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 2));
-        // 月の形（押すと、その月の満ち欠けの一覧）
-        moon = new MoonView(this);
-        moon.setContentDescription("月の満ち欠け");
-        moon.setOnClickListener(v -> startActivity(new Intent(this, MoonActivity.class).putExtra(MoonActivity.EXTRA_DAY, selected)));
-        head.addView(moon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        // 日付と、その日のカレンダーの情報（祝日・行事・二十四節気・自分の休み）。言葉より上に置く（狭い画面でも隠れないように）
         LinearLayout heads = new LinearLayout(this);
         heads.setOrientation(LinearLayout.VERTICAL);
-        heads.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        heads.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), 0);
         dayHead = Ui.bold(this, "", 19, Ui.SUB);
         daySub = Ui.text(this, "", 14, Ui.SUB);
         heads.addView(dayHead);
         heads.addView(daySub);
-        // 押すと、暦の言葉の意味
-        heads.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
-        head.addView(heads, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        // ズバリ今日はこんな日（押すと、向いていること・避けたいこと）
-        zubari = Ui.bold(this, "", 16, Ui.PRIMARY);
-        zubari.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), 0);
-        zubari.setOnClickListener(v -> showZubari(selected));
-        panel.addView(zubari);
-        panel.addView(head);
-        // 自分の占い（四柱推命）：押すと占いの画面
-        fortune = Ui.bold(this, "", 15, Ui.PRIMARY);
-        fortune.setPadding(Ui.dp(this, 14), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
-        // 生まれを入れていれば「ズバリ×あなた」の説明、まだなら占いの画面（生まれを入れる）
-        fortune.setOnClickListener(v -> {
-            if (Store.chart(this) != null) showZubari(selected);
-            else startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, selected));
-        });
-        panel.addView(fortune);
+        panel.addView(heads);
+        // 今日のお守りことば（押すと、全文と今夜のひとこと）
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        GradientDrawable cbg = new GradientDrawable();
+        cbg.setColor(Color.WHITE);
+        cbg.setCornerRadius(Ui.dp(this, 12));
+        cbg.setStroke(Ui.dp(this, 1), 0xFFE0D7EC);
+        card.setBackground(cbg);
+        wordHead = Ui.bold(this, "", 13, ACCENT);
+        wordLine = Ui.bold(this, "", 18, MonthView.INK);
+        wordLine.setPadding(0, Ui.dp(this, 4), 0, 0);
+        wordLine.setLineSpacing(0, 1.1f);
+        wordAsk = Ui.text(this, "", 15, Ui.SUB);
+        wordAsk.setPadding(0, Ui.dp(this, 4), 0, 0);
+        wordAsk.setLineSpacing(0, 1.1f);
+        wordCredit = Ui.text(this, "", 13, 0xFF757575);
+        wordCredit.setGravity(Gravity.END);
+        card.addView(wordHead);
+        card.addView(wordLine);
+        card.addView(wordAsk);
+        card.addView(wordCredit);
+        card.setOnClickListener(v -> showWord(selected));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 4));
+        panel.addView(card, clp);
+        // お気に入り・共有・何の日？（Chrome などで検索）
+        LinearLayout wbtns = new LinearLayout(this);
+        wbtns.setOrientation(LinearLayout.HORIZONTAL);
+        wbtns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2));
+        favBtn = Ui.button(this, "♡ お気に入り", Color.WHITE, ACCENT);
+        favBtn.setTextSize(13);
+        favBtn.setOnClickListener(v -> toggleFav());
+        wbtns.addView(favBtn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView share = Ui.button(this, "共有", Color.WHITE, ACCENT);
+        share.setTextSize(13);
+        share.setOnClickListener(v -> shareWord());
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        sl.leftMargin = Ui.dp(this, 6);
+        wbtns.addView(share, sl);
+        TextView nan = Ui.button(this, "何の日？🔍", Color.WHITE, ACCENT);
+        nan.setTextSize(13);
+        nan.setContentDescription("この日は何の日か検索");
+        nan.setOnClickListener(v -> searchNanNoHi(selected));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        nl.leftMargin = Ui.dp(this, 6);
+        wbtns.addView(nan, nl);
+        panel.addView(wbtns);
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
@@ -217,9 +239,9 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         android.text.SpannableStringBuilder tt = new android.text.SpannableStringBuilder(year + "年\n" + month + "月");
         tt.setSpan(new android.text.style.RelativeSizeSpan(0.62f), 0, String.valueOf(year).length() + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         title.setText(tt);
-        mv.setMonth(year, month, Store.mondayFirst(this), Store.rokuyoMode(this), Store.showLunar(this), Store.textSize(this));
+        mv.setMonth(year, month, Store.mondayFirst(this), 2, false, Store.textSize(this));   // 六曜・旧暦は出さない
         mv.setSelected(selected);
-        mv.setNotes(Store.showKichi(this), Store.showKyo(this), Store.showMoon(this), Store.showSekki(this));
+        mv.setNotes(false, false, false, Store.showSekki(this));   // 吉日・凶日・月は出さない。行事と二十四節気は出す
         mv.setOffLabels(Store.offLabels(this));
         final int from = mv.firstDay(), to = mv.lastDay(), seq = ++loadSeq;
         final Set<Integer> off = Store.offDays(this);
@@ -241,30 +263,15 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         if (d != shownDay) { shownDay = d; daySv.scrollTo(0, 0); }   // 別の日を選んだら欄の一番上から見せる
         dayHead.setText(Ui.md(d));
         dayHead.setTextColor(Ui.dayColor(d));
-        Zubari.Result z = Zubari.of(d);
-        zubari.setText("ズバリ：" + z.headline + " ›");
-        zubari.setTextColor(TONE_COLOR[z.tone + 1]);
+        word = Kotoba.morning(d, Store.offDays(this).contains(d));
+        wordHead.setText((d == EventRepo.today() ? "今日" : Ui.md(d)) + "のお守りことば");
+        wordLine.setText(word.isQuote() ? "「" + word.line + "」" : word.line);
+        wordAsk.setText(word.ask);
+        wordCredit.setText(word.credit());
+        wordCredit.setVisibility(word.isQuote() ? View.VISIBLE : View.GONE);
+        favBtn.setText(Store.isFav(this, word.id) ? "♥ お気に入り" : "♡ お気に入り");
         daySub.setText(dayInfo(d));
-        Shichu.Chart ch = Store.chart(this);
-        if (ch == null) {
-            fortune.setText("自分の占い（四柱推命）を見る ›");
-            fortune.setTextColor(Ui.PRIMARY);
-        } else {
-            Awase.Result a = Awase.of(ch, d);
-            Shichu.Judge jg = Shichu.judge(ch, d);
-            fortune.setText("ズバリ×あなた " + Awase.stars(a.stars) + "　運勢 " + jg.level() + "・" + Shichu.TSUHEN[jg.tsuhen] + " ›");
-            fortune.setTextColor(FortuneActivity.LEVEL_COLOR[jg.score + 2]);
-        }
-        moon.setAge(Koyomi.moonAge(d));
         dayList.removeAllViews();
-        // この日の体感（今日まで）：○△× を押して記録 → 「合う占いを調べる」で占いごとの一致を比べる
-        if (d <= EventRepo.today()) {
-            TextView fh = Ui.bold(this, "この日の体感（記録 " + Store.feels(this).size() + "日・合う占いを調べる ›）", 14, Ui.PRIMARY);
-            fh.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 4));
-            fh.setOnClickListener(v -> MatchActivity.open(this));
-            dayList.addView(fh);
-            dayList.addView(MatchActivity.feelButtons(this, d, this::showDay));
-        }
         // この日だけのアラーム（日付を決めた1回だけ）があれば、時刻を並べる（押すとアラームの一覧）
         List<Alarm> dated = new ArrayList<>();
         for (Alarm al : Store.alarms(this)) if (al.enabled && al.days == 0 && al.date == d) dated.add(al);
@@ -297,58 +304,59 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         for (EventRepo.Ev e : list) dayList.addView(eventRow(e));
     }
 
-    /** その日の暦：祝日・二十四節気・六曜・吉日・凶日・旧暦・干支・月齢・自分の休み */
+    static final int ACCENT = 0xFF6A4C93;   // お守りことばの色（落ち着いた紫）
+
+    /** その日のカレンダーの情報：祝日・年中行事・二十四節気・自分の休み */
     private CharSequence dayInfo(int d) {
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
         String hol = Koyomi.holiday(d);
         if (hol != null) span(sb, hol + "　", MonthView.RED, true);
+        for (String ev : Kotoba.events(d)) span(sb, ev + "　", ACCENT, true);
         String sk = Koyomi.sekki(d);
         if (sk != null) span(sb, sk + "　", 0xFF2E7D32, true);
-        int rk = Koyomi.rokuyo(d);
-        span(sb, Koyomi.ROKUYO[rk], rk == 0 ? MonthView.TAIAN : Ui.SUB, rk == 0);
-        if (Store.offDays(this).contains(d)) span(sb, "　［" + Store.offLabel(this, d) + "］", 0xFF2E7D32, true);
-        java.util.List<String> ki = Koyomi.kichijitsu(d), ky = Koyomi.kyojitsu(d);
-        if (!ki.isEmpty() || !ky.isEmpty()) {
-            sb.append("\n");
-            for (String k : ki) span(sb, k + " ", k.equals("天赦日") ? 0xFFE65100 : 0xFFB8860B, true);
-            for (String k : ky) span(sb, k + " ", 0xFF757575, false);
-        }
-        sb.append("\n").append(Ui.lunarText(d)).append("　").append(Koyomi.kanshiName(d)).append("の日");
-        sb.append("\n").append(moonText(d));
-        span(sb, "\n押すと言葉の意味 ›", Ui.PRIMARY, false);
+        if (Store.offDays(this).contains(d)) span(sb, "［" + Store.offLabel(this, d) + "］", 0xFF2E7D32, true);
+        if (sb.length() == 0) span(sb, Ui.WD[Koyomi.weekday(d)] + "曜日", Ui.SUB, false);
         return sb;
     }
 
-    /** ズバリの詳しい中身：向いていること・避けたいこと・あなたの運勢 */
-    private void showZubari(int d) {
-        Zubari.Result z = Zubari.of(d);
-        Shichu.Chart ch = Store.chart(this);
+    /** 言葉の全文と、今夜のひとこと */
+    private void showWord(int d) {
+        Kotoba.Word w = Kotoba.morning(d, Store.offDays(this).contains(d));
+        Kotoba.Word n = Kotoba.night(d);
         StringBuilder sb = new StringBuilder();
-        if (ch != null) sb.append(Awase.text(ch, d)).append("\n");
-        sb.append("【暦で向いていること】\n");
-        for (String g : z.good) sb.append("・").append(g).append("\n");
-        if (!z.avoid.isEmpty()) {
-            sb.append("\n【暦で避けたいこと】\n");
-            for (String a : z.avoid) sb.append("・").append(a).append("\n");
-        }
-        if (ch == null) sb.append("\n※ 生まれ（生年月日と時刻）を入れると、あなたの星と組み合わせた「ズバリ×あなた」も出ます。\n");
-        sb.append("\n（六曜・吉日・凶日の意味は、国立国会図書館「日本の暦」などの説明によります。")
-                .append(ch != null ? Awase.METHOD : "楽しむための目安です。").append("）");
-        new AlertDialog.Builder(this).setTitle(Ui.md(d) + "　" + z.headline).setMessage(sb.toString())
+        sb.append(w.isQuote() ? "「" + w.line + "」\n" + w.credit() : w.line).append("\n\n").append(w.ask);
+        sb.append("\n\n───　今夜のひとこと　───\n").append(n.line).append("\n").append(n.ask);
+        if (w.isQuote()) sb.append("\n\n（青空文庫の本文で確かめた言葉です。かなづかいは今の書き方にしています）");
+        new AlertDialog.Builder(this).setTitle(Ui.md(d) + "のお守りことば").setMessage(sb.toString())
                 .setPositiveButton("閉じる", null)
-                .setNeutralButton("言葉の意味", (dd, w) -> startActivity(new Intent(this, GuideActivity.class)))
-                .setNegativeButton("自分の占い", (dd, w) -> startActivity(new Intent(this, FortuneActivity.class).putExtra(FortuneActivity.EXTRA_DAY, d)))
+                .setNeutralButton("共有", (dd, x) -> shareWord())
+                .setNegativeButton(Store.isFav(this, w.id) ? "お気に入りから外す" : "お気に入りに入れる", (dd, x) -> toggleFav())
                 .show();
     }
 
-    static String moonText(int d) {
-        StringBuilder sb = new StringBuilder();
-        int[] ph = Koyomi.phaseOn(d);
-        sb.append(String.format(java.util.Locale.JAPAN, "月齢 %.1f", Koyomi.moonAge(d)));
-        if (ph != null) sb.append(String.format(java.util.Locale.JAPAN, "・%s（%d:%02d）", Koyomi.PHASE_NAME[ph[0]], ph[1], ph[2]));
-        int[] nx = MoonDraw.nextPhase(d);
-        if (nx != null) sb.append("・").append(Koyomi.PHASE_NAME[nx[0]]).append("まで").append(nx[1]).append("日");
-        return sb.toString();
+    private void toggleFav() {
+        if (word == null) return;
+        boolean now = !Store.isFav(this, word.id);
+        Store.setFav(this, word.id, now);
+        Toast.makeText(this, now ? "お気に入りに入れました（設定の「お気に入りの言葉」で読み返せます）" : "お気に入りから外しました", Toast.LENGTH_SHORT).show();
+        showDay();
+    }
+
+    private void shareWord() {
+        if (word == null) return;
+        Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, word.shareText());
+        startActivity(Intent.createChooser(s, "言葉を送る"));
+    }
+
+    /** 「○月○日 何の日」を Google で調べる（Chrome などのブラウザが開く） */
+    private void searchNanNoHi(int d) {
+        try {
+            String url = "https://www.google.com/search?q=" + java.net.URLEncoder.encode(Kotoba.searchWords(d), "UTF-8");
+            android.util.Log.i("koyomi", "何の日を検索：" + url);
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "ブラウザを開けませんでした", Toast.LENGTH_LONG).show();
+        }
     }
 
     private static void span(android.text.SpannableStringBuilder sb, String t, int color, boolean bold) {
@@ -479,6 +487,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         MonthWidget.updateAll(this);
         TodayWidget.updateAll(this);
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        shownDay = Integer.MIN_VALUE;   // 下の欄を一番上（日付と「［有給］」などの印）に戻して、変わったことが見えるようにする
         refresh();
     }
 

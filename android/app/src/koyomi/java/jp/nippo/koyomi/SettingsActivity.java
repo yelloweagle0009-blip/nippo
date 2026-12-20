@@ -55,37 +55,17 @@ public class SettingsActivity extends Activity {
         wt.setOnClickListener(v -> pin(TodayWidget.class));
         f.addView(wt, Ui.lp(this, 8));
 
-        f.addView(head("自分の占い（四柱推命）"));
-        TextView fortune = Ui.button(this, "自分の占いを見る", Color.WHITE, Ui.PRIMARY);   // 長いと「る）」だけ次の行に残る（テスターの指摘 12/12）。生年月日と時刻は占いの画面で入れる
-        fortune.setOnClickListener(v -> startActivity(new android.content.Intent(this, FortuneActivity.class)));
-        f.addView(fortune);
+        f.addView(head("お守りことば"));
+        TextView favs = Ui.button(this, "お気に入りの言葉を読む", Color.WHITE, Ui.PRIMARY);
+        favs.setOnClickListener(v -> showFavs());
+        f.addView(favs);
+        f.addView(Ui.text(this, "言葉は、心理学の研究（気持ちを言葉にする・感謝・親切・強み・小さく決めておく）をもとに書いています。偉人の言葉は、著作権の切れた作品を青空文庫の本文で確かめて載せています。", 13, Ui.SUB), Ui.lp(this, 6));
 
         f.addView(head("週のはじまり"));
         f.addView(radios(new String[]{"日曜", "月曜"}, Store.mondayFirst(this) ? 1 : 0, i -> Store.setMondayFirst(this, i == 1)));
 
-        f.addView(head("六曜（大安・仏滅など）"));
-        f.addView(radios(new String[]{"全部出す", "大安と仏滅だけ", "出さない"}, Store.rokuyoMode(this), i -> Store.setRokuyoMode(this, i)));
-
-        f.addView(head("旧暦"));
-        Switch lunar = new Switch(this);
-        lunar.setText("カレンダーに旧暦の日付を出す");
-        lunar.setTextSize(16);
-        lunar.setChecked(Store.showLunar(this));
-        lunar.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        lunar.setOnCheckedChangeListener((v, on) -> { Store.setShowLunar(this, on); changed(); });
-        f.addView(lunar);
-
-        f.addView(head("吉日・凶日・月・季節"));
-        f.addView(swi("吉日を出す（天赦日・一粒万倍日・寅の日・巳の日など）", Store.showKichi(this), on -> Store.setShowKichi(this, on)));
-        f.addView(swi("凶日を出す（不成就日・三隣亡）", Store.showKyo(this), on -> Store.setShowKyo(this, on)));
-        f.addView(swi("新月・上弦・満月・下弦の日に月の形を出す", Store.showMoon(this), on -> Store.setShowMoon(this, on)));
+        f.addView(head("季節"));
         f.addView(swi("二十四節気（立春・夏至・冬至など）を出す", Store.showSekki(this), on -> Store.setShowSekki(this, on)));
-        TextView guide = Ui.button(this, "暦の言葉の意味を見る（大安・天赦日など）", Color.WHITE, Ui.PRIMARY);
-        guide.setOnClickListener(v -> startActivity(new android.content.Intent(this, GuideActivity.class)));
-        f.addView(guide, Ui.lp(this, 6));
-        TextView moon = Ui.button(this, "月の満ち欠けを見る", Color.WHITE, Ui.PRIMARY);
-        moon.setOnClickListener(v -> startActivity(new android.content.Intent(this, MoonActivity.class)));
-        f.addView(moon, Ui.lp(this, 8));
 
         f.addView(head("仕事の休み"));
         f.addView(Ui.text(this, "有給・会社の休み・年末年始・GW などを登録すると、アラームが鳴らなくなります（アラームごとに「自分の休みの日は鳴らさない」を切ることもできます）。", 14, Ui.SUB));
@@ -130,7 +110,7 @@ public class SettingsActivity extends Activity {
 
         f.addView(head("このアプリについて"));
         f.addView(Ui.text(this, "・予定は、スマホのカレンダー（Google カレンダーと同期しているもの）をそのまま読み書きします。ここで足した予定は Google カレンダーにも出ます。\n"
-                + "・六曜と旧暦は、国立天文台と同じ方法（太陽と月の位置）で計算しています。\n"
+                + "・二十四節気と節分・彼岸・土用などの行事の日は、太陽の位置から計算しています。\n"
                 + "・アラームは Android の目覚ましの仕組みで鳴らすので、電池の節約中でも時刻どおりに鳴ります。", 14, Ui.SUB));
 
         setContentView(root);
@@ -182,8 +162,22 @@ public class SettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26 && m.isRequestPinAppWidgetSupported()) {
             m.requestPinAppWidget(new android.content.ComponentName(this, cls), null, null);
         } else {
-            Toast.makeText(this, "ホーム画面を長押し →「ウィジェット」→「ズバリ暦」から置いてください", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "ホーム画面を長押し →「ウィジェット」→「お守りことば」から置いてください", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void showFavs() {
+        List<String> ids = Store.favs(this);
+        StringBuilder sb = new StringBuilder();
+        for (String id : ids) {
+            Kotoba.Word w = Kotoba.byId(id);
+            if (w == null) continue;
+            if (sb.length() > 0) sb.append("\n\n");
+            sb.append(w.isQuote() ? "「" + w.line + "」\n" + w.credit() : w.line).append("\n").append(w.ask);
+        }
+        new AlertDialog.Builder(this).setTitle("お気に入りの言葉（" + ids.size() + "）")
+                .setMessage(sb.length() > 0 ? sb.toString() : "まだありません。カレンダーの画面の「♡ お気に入り」で入れられます。")
+                .setPositiveButton("閉じる", null).show();
     }
 
     private void pickCalendars() {
