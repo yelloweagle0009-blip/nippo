@@ -359,7 +359,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete koyomi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create koyomi koyomi.apk koyomi-play.aab --repo "${{ github.repository }}" --latest=false --title "お守りことば（毎日の言葉＋カレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "毎日ひとつ、心が少し軽くなる言葉が届くカレンダーです。言葉は心理学の研究（気持ちを言葉にする・感謝・親切・強み・小さく決めておく）をもとに書き、著作権の切れた偉人の言葉は青空文庫の本文で確かめて載せています。祝日・年中行事・自分の休みが分かるカレンダーと、休みの日は鳴らない目覚ましアラーム付き。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。（koyomi-play.aab は Google Play に入れる用のファイルです）"
+          gh release create koyomi koyomi.apk koyomi-play.aab --repo "${{ github.repository }}" --latest=false --title "お守りことば（毎日の言葉＋カレンダー＋アラーム） Android版 1.${{ github.run_number }}" --notes "毎日ひとつ、偉人や古典の言葉を今の言葉に訳して届けるカレンダーです（ブッダ・孔子・老子・マルクス・アウレリウス・セネカ・フランクリン・新渡戸稲造など1,101本、3年分）。どの言葉も、著作権の切れた原典の本文で確かめてから訳しています。祝日・年中行事・自分の休みが分かるカレンダーと、休みの日は鳴らない目覚ましアラーム付き。予定はスマホの Google カレンダーと同じものを読み書きします。スマホでこのページを開いて koyomi.apk を押すと入れられます。（koyomi-play.aab は Google Play に入れる用のファイルです）"
   release:
     needs: [build, test, test36, test-cam]
     if: github.ref == 'refs/heads/main'   # 試しの枝（main 以外）では、リリースに置かない

@@ -50,6 +50,14 @@ top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|m
 # 日の番号（ユリウス日）
 jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+1721425)"; }
 
+# 言葉のデータ（1,101本）を、パソコンの Java で先に確かめる（アプリと同じ Kotoba.java を使う）
+K=app/src/koyomi/java/jp/nippo/koyomi
+if command -v javac >/dev/null; then
+  mkdir -p out/kt
+  ( cd android && javac -encoding UTF-8 -sourcepath /nonexistent -d ../out/kt $K/Koyomi.java $K/Vsop87.java $K/Kotoba.java $K/KotobaData.java test-kotoba/KotobaCheck.java ) \
+    && java -cp out/kt KotobaCheck || ng "言葉のデータの試験に通らない"
+else ng "javac が無いので、言葉のデータを確かめられない"; fi
+
 adb install -r koyomi.apk || exit 1
 SIZE=$(adb shell wm size | tr -d '\r' | grep -oE '[0-9]+x[0-9]+' | tail -1); SW=${SIZE%x*}; SH=${SIZE#*x}
 echo "画面の大きさ：$SIZE"
@@ -79,10 +87,9 @@ shot 3-2026-05
 has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出ない"
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
 shot 4-2026-12-09
-# 2026/12/9 は偉人の言葉の日（4日に1日）：芥川龍之介『侏儒の言葉』（青空文庫の本文で確かめた言葉）
-hasFs "人生は一箱のマッチに似ている。" || ng "2026/12/9 に偉人の言葉（芥川龍之介『侏儒の言葉』）が出ない"
-hasFs "今の心配ごと、重く考えすぎていない？" || ng "2026/12/9 の言葉に問いかけが付いていない"
-hasFs "― 芥川龍之介『侏儒の言葉』" || ng "2026/12/9 に「― 芥川龍之介『侏儒の言葉』」が出ない"
+# 2026/12/9 の言葉：荘子『荘子』逍遙遊篇（毎日1本、偉人の言葉を今の言葉に訳したもの。並びは KotobaData のとおり）
+hasFs "水が浅ければ、大きな舟は浮かばない。" || ng "2026/12/9 に荘子の言葉が出ない"
+hasFs "― 荘子『荘子』" || ng "2026/12/9 に「― 荘子『荘子』」が出ない"
 # 占い・暦の吉凶・月はもう出さない（2026/12/9 は前の版では大安）
 has "大安|仏滅|先勝|友引|先負|赤口|月齢|ズバリ|運勢" && ng "六曜・月齢・ズバリ・運勢のどれかがまだ出ている"
 D0=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
@@ -266,9 +273,9 @@ top | grep -q RingActivity && ng "止めても鳴っている画面が消えな�
 adb shell dumpsys activity services $P | grep -q RingService && ng "止めても音の係が止まらない"
 
 # 7) お守りことばと年中行事
-#  ・行事の日は、その日の言葉が先に出る：2026/12/22 冬至、2027/2/3 節分（立春 2/4 の前日）、2026/5/10 母の日（5月の第2日曜）
+#  ・行事の日も、その日の偉人の言葉が出る：2026/12/22 冬至、2027/2/3 節分（立春 2/4 の前日）、2026/5/10 母の日（5月の第2日曜）
 #  ・2026/7/26 は夏の土用の丑の日（太陽の位置と日の十二支で計算。2026年は7月26日の1回）
-for c in "2026 12 22|冬至|一年で一番夜が長い日。" "2027 2 3|節分|季節の変わり目は、心も体も揺れやすい。" "2026 5 10|母の日|当たり前にしてもらってきたことは、数えきれない。" "2026 7 26|土用の丑の日|ほんとうに人間はいいものかしら。"; do
+for c in "2026 12 22|冬至|まっすぐで、本当のことを言い、" "2027 2 3|節分|苦しいことと楽しいことにもまれて、" "2026 5 10|母の日|苦しいときは、まわりのすべてが" "2026 7 26|土用の丑の日|人とは、苦しいときこそ一緒にいられる。"; do
   IFS='|' read -r YMD EV WD <<< "$c"
   adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn $YMD) >/dev/null
   sleep 2
@@ -276,18 +283,20 @@ for c in "2026 12 22|冬至|一年で一番夜が長い日。" "2027 2 3|節分|
   hasFs "$EV" || ng "$YMD に行事「$EV」が出ない"
   hasFs "$WD" || ng "$YMD の言葉が「$WD」になっていない"
 done
-hasFs "― 新美南吉『手袋を買いに』" || ng "2026/7/26 の偉人の言葉に「― 新美南吉『手袋を買いに』」が出ない"
-# 2026/12/16（水）は強みの言葉。前の版の天赦日・一粒万倍日は出さない
+hasFs "― 洪自誠『菜根譚』" || ng "2026/7/26 の言葉に「― 洪自誠『菜根譚』」が出ない"
+# 2026/12/16 の言葉：老子『道徳経』第22章。前の版の天赦日・一粒万倍日は出さない
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
 sleep 2
 shot 17-word
-hasFs "週の真ん中は、疲れが出やすい。" || ng "2026/12/16 の言葉が「週の真ん中は、疲れが出やすい。」になっていない"
+hasFs "くぼんだ所にこそ水がたまり、" || ng "2026/12/16 の言葉が「くぼんだ所にこそ水がたまり、…」になっていない"
 has "天赦日|一粒万倍日|甲子の日" && ng "2026/12/16 に暦の吉日がまだ出ている"
-# 言葉を押すと、全文と今夜のひとこと
-tap "^週の真ん中は" || ng "言葉が押せない"
+# 言葉を押すと、全文と出典（原典の場所・訳し方・本文のURL）
+tap "^「くぼんだ所にこそ" || ng "言葉が押せない"
 sleep 2
 shot 18-word-dialog
-has "今夜のひとこと" || ng "言葉を押しても「今夜のひとこと」が出ない"
+hasF "出典：老子『道徳経』 第22章" || ng "言葉を押しても出典（老子『道徳経』第22章）が出ない"
+hasF "漢文の原文から今の言葉に訳しました" || ng "言葉を押しても訳し方が出ない"
+has "今夜のひとこと" && ng "前の版の「今夜のひとこと」がまだ出ている"
 tap "^閉じる" || adb shell input keyevent KEYCODE_BACK
 sleep 1
 # お気に入り：♡ を押すと ♥ になり、設定の「お気に入りの言葉を読む」に出る。終わったら外す
@@ -299,7 +308,7 @@ sleep 2
 tap "お気に入りの言葉を読む" || ng "「お気に入りの言葉を読む」が押せない"
 sleep 2
 shot 18b-favs
-hasF "週の真ん中は、疲れが出やすい。" || ng "お気に入りの一覧に入れた言葉が出ない"
+hasF "くぼんだ所にこそ水がたまり、" || ng "お気に入りの一覧に入れた言葉が出ない"
 tap "^閉じる" || adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16) >/dev/null; sleep 2
@@ -421,12 +430,12 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "36" ]; then
   adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile hide -e airplane hide >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
-  # 1) 言葉の日（偉人の言葉）のカレンダー  2) 言葉を押した全文と今夜のひとこと  3) 行事の多い月（2027年2月：節分・バレンタイン）
+  # 1) 言葉のカレンダー（2026/12/21：ソロー）  2) 言葉を押した全文と出典  3) 行事の多い月（2027年2月：節分・バレンタイン）
   # 4) 目覚ましが鳴った画面（言葉が出る）  5) アラームの一覧  6) ホーム画面のウィジェット
-  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 13) >/dev/null; sleep 3
+  adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 21) >/dev/null; sleep 3
   shot store-1-calendar
-  hasF "人生を幸福にする為には" || ng "（Play の画面）2026/12/13 の言葉が出ない"
-  tap "^「人生を幸福にする為には" || ng "（Play の画面）言葉が押せない"
+  hasF "毎朝が、「今日もシンプルに生きよう」" || ng "（Play の画面）2026/12/21 の言葉が出ない"
+  tap "^「毎朝が" || ng "（Play の画面）言葉が押せない"
   sleep 2; shot store-2-word
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 2 3) >/dev/null; sleep 3

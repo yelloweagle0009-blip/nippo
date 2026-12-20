@@ -105,7 +105,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         heads.addView(dayHead);
         heads.addView(daySub);
         panel.addView(heads);
-        // 今日のお守りことば（押すと、全文と今夜のひとこと）
+        // 今日のお守りことば（押すと、全文と出典）
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
@@ -267,6 +267,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         wordHead.setText((d == EventRepo.today() ? "今日" : Ui.md(d)) + "のお守りことば");
         wordLine.setText(word.isQuote() ? "「" + word.line + "」" : word.line);
         wordAsk.setText(word.ask);
+        wordAsk.setVisibility(word.ask.isEmpty() ? View.GONE : View.VISIBLE);
         wordCredit.setText(word.credit());
         wordCredit.setVisibility(word.isQuote() ? View.VISIBLE : View.GONE);
         favBtn.setText(Store.isFav(this, word.id) ? "♥ お気に入り" : "♡ お気に入り");
@@ -319,15 +320,13 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         return sb;
     }
 
-    /** 言葉の全文と、今夜のひとこと */
+    /** 言葉の全文と、出典 */
     private void showWord(int d) {
         Kotoba.Word w = Kotoba.morning(d, Store.offDays(this).contains(d));
-        Kotoba.Word n = Kotoba.night(d);
-        StringBuilder sb = new StringBuilder();
-        sb.append(w.isQuote() ? "「" + w.line + "」\n" + w.credit() : w.line).append("\n\n").append(w.ask);
-        sb.append("\n\n───　今夜のひとこと　───\n").append(n.line).append("\n").append(n.ask);
-        if (w.isQuote()) sb.append("\n\n（青空文庫の本文で確かめた言葉です。かなづかいは今の書き方にしています）");
-        new AlertDialog.Builder(this).setTitle(Ui.md(d) + "のお守りことば").setMessage(sb.toString())
+        String msg = "「" + w.line + "」\n" + w.credit() + "\n\n" + w.sourceText()
+                + "\n\n（著作権の切れた原典の本文で、言葉があることを確かめてから訳しています）";
+        android.util.Log.i("koyomi", "言葉の出典：" + w.source);
+        new AlertDialog.Builder(this).setTitle(Ui.md(d) + "のお守りことば").setMessage(msg)
                 .setPositiveButton("閉じる", null)
                 .setNeutralButton("共有", (dd, x) -> shareWord())
                 .setNegativeButton(Store.isFav(this, w.id) ? "お気に入りから外す" : "お気に入りに入れる", (dd, x) -> toggleFav())

@@ -59,7 +59,7 @@ public class SettingsActivity extends Activity {
         TextView favs = Ui.button(this, "お気に入りの言葉を読む", Color.WHITE, Ui.PRIMARY);
         favs.setOnClickListener(v -> showFavs());
         f.addView(favs);
-        f.addView(Ui.text(this, "言葉は、心理学の研究（気持ちを言葉にする・感謝・親切・強み・小さく決めておく）をもとに書いています。偉人の言葉は、著作権の切れた作品を青空文庫の本文で確かめて載せています。", 13, Ui.SUB), Ui.lp(this, 6));
+        f.addView(Ui.text(this, "毎日の言葉は、ブッダ・孔子・老子・マルクス・アウレリウス・セネカ・フランクリン・新渡戸稲造など、偉人や古典の言葉を今の言葉に訳したもの（1,101本・3年分）です。著作権の切れた原典の本文で、言葉があることを確かめてから訳しています。言葉を押すと出典が見られます。", 13, Ui.SUB), Ui.lp(this, 6));
 
         f.addView(head("週のはじまり"));
         f.addView(radios(new String[]{"日曜", "月曜"}, Store.mondayFirst(this) ? 1 : 0, i -> Store.setMondayFirst(this, i == 1)));
@@ -169,13 +169,15 @@ public class SettingsActivity extends Activity {
     private void showFavs() {
         List<String> ids = Store.favs(this);
         StringBuilder sb = new StringBuilder();
+        int n = 0;
         for (String id : ids) {
             Kotoba.Word w = Kotoba.byId(id);
-            if (w == null) continue;
+            if (w == null) continue;   // 以前の版の言葉（今はない）は出さない
+            n++;
             if (sb.length() > 0) sb.append("\n\n");
-            sb.append(w.isQuote() ? "「" + w.line + "」\n" + w.credit() : w.line).append("\n").append(w.ask);
+            sb.append("「").append(w.line).append("」\n").append(w.credit());
         }
-        new AlertDialog.Builder(this).setTitle("お気に入りの言葉（" + ids.size() + "）")
+        new AlertDialog.Builder(this).setTitle("お気に入りの言葉（" + n + "）")
                 .setMessage(sb.length() > 0 ? sb.toString() : "まだありません。カレンダーの画面の「♡ お気に入り」で入れられます。")
                 .setPositiveButton("閉じる", null).show();
     }

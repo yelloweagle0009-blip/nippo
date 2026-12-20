@@ -91,7 +91,7 @@ public class RingActivity extends Activity {
         wa.setGravity(Gravity.CENTER);
         wa.setLineSpacing(0, 1.15f);
         wa.setPadding(0, Ui.dp(this, 8), 0, 0);
-        root.addView(wa);
+        if (!w.ask.isEmpty()) root.addView(wa);
 
         LinearLayout space = new LinearLayout(this);
         root.addView(space, new LinearLayout.LayoutParams(1, 0, 1));
