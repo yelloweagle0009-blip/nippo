@@ -42,6 +42,8 @@ EOF
 has(){ dump; grep -q -E "$1" out/ui.xml; }
 # 字そのまま（正規表現にしない）で探す。言葉には「？」「（」などが入るため
 hasF(){ dump; grep -q -F -- "$1" out/ui.xml; }
+# 下の欄（日の情報・言葉）は画面の小さいスマホでははみ出すので、見つからなければ下の欄を少しずつ動かして探す
+hasFs(){ for k in 1 2 3; do hasF "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*9/10)) $((SW/2)) $((SH*7/10)) 600; sleep 1; done; hasF "$1"; }
 # 見つからなければ下へ動かして探す（最大4回）
 has_scroll(){ for k in 1 2 3 4 5; do has "$1" && return 0; adb shell input swipe $((SW/2)) $((SH*3/4)) $((SW/2)) $((SH/3)) 1500; sleep 2; done; has "$1" && return 0; echo "「$1」が見つからない。最後の画面の字："; grep -o 'text="[^"]*"' out/ui.xml | head -40; return 1; }
 top(){ adb shell dumpsys activity activities | grep -m1 -E "topResumedActivity|mResumedActivity"; }
@@ -78,9 +80,9 @@ has "憲法記念日" || ng "2026/5/3 を開いても「憲法記念日」が出
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 9)
 shot 4-2026-12-09
 # 2026/12/9 は偉人の言葉の日（4日に1日）：芥川龍之介『侏儒の言葉』（青空文庫の本文で確かめた言葉）
-hasF "人生は一箱のマッチに似ている。" || ng "2026/12/9 に偉人の言葉（芥川龍之介『侏儒の言葉』）が出ない"
-hasF "― 芥川龍之介『侏儒の言葉』" || ng "2026/12/9 に「― 芥川龍之介『侏儒の言葉』」が出ない"
-hasF "今の心配ごと、重く考えすぎていない？" || ng "2026/12/9 の言葉に問いかけが付いていない"
+hasFs "人生は一箱のマッチに似ている。" || ng "2026/12/9 に偉人の言葉（芥川龍之介『侏儒の言葉』）が出ない"
+hasFs "今の心配ごと、重く考えすぎていない？" || ng "2026/12/9 の言葉に問いかけが付いていない"
+hasFs "― 芥川龍之介『侏儒の言葉』" || ng "2026/12/9 に「― 芥川龍之介『侏儒の言葉』」が出ない"
 # 占い・暦の吉凶・月はもう出さない（2026/12/9 は前の版では大安）
 has "大安|仏滅|先勝|友引|先負|赤口|月齢|ズバリ|運勢" && ng "六曜・月齢・ズバリ・運勢のどれかがまだ出ている"
 D0=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
@@ -271,15 +273,15 @@ for c in "2026 12 22|冬至|一年で一番夜が長い日。" "2027 2 3|節分|
   adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn $YMD) >/dev/null
   sleep 2
   shot "16-event-${YMD// /-}"
-  hasF "$EV" || ng "$YMD に行事「$EV」が出ない"
-  hasF "$WD" || ng "$YMD の言葉が「$WD」になっていない"
+  hasFs "$EV" || ng "$YMD に行事「$EV」が出ない"
+  hasFs "$WD" || ng "$YMD の言葉が「$WD」になっていない"
 done
-hasF "― 新美南吉『手袋を買いに』" || ng "2026/7/26 の偉人の言葉に「― 新美南吉『手袋を買いに』」が出ない"
+hasFs "― 新美南吉『手袋を買いに』" || ng "2026/7/26 の偉人の言葉に「― 新美南吉『手袋を買いに』」が出ない"
 # 2026/12/16（水）は強みの言葉。前の版の天赦日・一粒万倍日は出さない
 adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 16)
 sleep 2
 shot 17-word
-hasF "週の真ん中は、疲れが出やすい。" || ng "2026/12/16 の言葉が「週の真ん中は、疲れが出やすい。」になっていない"
+hasFs "週の真ん中は、疲れが出やすい。" || ng "2026/12/16 の言葉が「週の真ん中は、疲れが出やすい。」になっていない"
 has "天赦日|一粒万倍日|甲子の日" && ng "2026/12/16 に暦の吉日がまだ出ている"
 # 言葉を押すと、全文と今夜のひとこと
 tap "^週の真ん中は" || ng "言葉が押せない"
