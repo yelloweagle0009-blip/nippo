@@ -96,6 +96,15 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(0xFFF5F5F5);
+        // 日付と、その日のカレンダーの情報（祝日・行事・二十四節気・自分の休み）。言葉より上に置く（狭い画面でも隠れないように）
+        LinearLayout heads = new LinearLayout(this);
+        heads.setOrientation(LinearLayout.VERTICAL);
+        heads.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), 0);
+        dayHead = Ui.bold(this, "", 19, Ui.SUB);
+        daySub = Ui.text(this, "", 14, Ui.SUB);
+        heads.addView(dayHead);
+        heads.addView(daySub);
+        panel.addView(heads);
         // 今日のお守りことば（押すと、全文と今夜のひとこと）
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -120,7 +129,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         card.addView(wordCredit);
         card.setOnClickListener(v -> showWord(selected));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.setMargins(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 4));
+        clp.setMargins(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 4));
         panel.addView(card, clp);
         // お気に入り・共有・何の日？（Chrome などで検索）
         LinearLayout wbtns = new LinearLayout(this);
@@ -144,15 +153,6 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         nl.leftMargin = Ui.dp(this, 6);
         wbtns.addView(nan, nl);
         panel.addView(wbtns);
-        // 日付と、その日のカレンダーの情報（祝日・行事・二十四節気・自分の休み）
-        LinearLayout heads = new LinearLayout(this);
-        heads.setOrientation(LinearLayout.VERTICAL);
-        heads.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 2));
-        dayHead = Ui.bold(this, "", 19, Ui.SUB);
-        daySub = Ui.text(this, "", 14, Ui.SUB);
-        heads.addView(dayHead);
-        heads.addView(daySub);
-        panel.addView(heads);
         LinearLayout btns = new LinearLayout(this);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         btns.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 4));
