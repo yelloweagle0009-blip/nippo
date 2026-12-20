@@ -19,7 +19,7 @@ import java.util.Map;
 
 import jp.nippo.unkou.R;
 
-/** 今日のウィジェット：日付・六曜・祝日・旧暦、次のアラーム（休む日なら理由も）、今日の予定 */
+/** 今日のウィジェット：日付・祝日・行事、今日のお守りことば、次のアラーム（休む日なら理由も）、今日の予定 */
 public class TodayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -45,37 +45,29 @@ public class TodayWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.month, ymd[1] + "月 " + Ui.WD[Koyomi.weekday(d)] + "曜日");
         v.setTextViewText(R.id.day, String.valueOf(ymd[2]));
         v.setTextColor(R.id.day, Ui.dayColor(d));
-        int rk = Koyomi.rokuyo(d);
-        v.setTextViewText(R.id.rokuyo, Koyomi.ROKUYO[rk]);
-        v.setTextColor(R.id.rokuyo, rk == 0 ? MonthView.TAIAN : rk == 5 ? 0xFF757575 : 0xFF8D6E63);
-        double age = Koyomi.moonAge(d);
-        int[] ph = Koyomi.phaseOn(d);
-        v.setTextViewText(R.id.lunar, Ui.lunarText(d).replace("旧暦", "旧") + "\n" + (ph != null ? Koyomi.PHASE_NAME[ph[0]] : String.format(java.util.Locale.JAPAN, "月齢%.1f", age)));
-        v.setImageViewBitmap(R.id.moon, MoonDraw.bitmap(Math.round(18 * c.getResources().getDisplayMetrics().density), age));
+        // 六曜・旧暦・月の形は出さない（お守りことば）
+        v.setViewVisibility(R.id.rokuyo, View.GONE);
+        v.setViewVisibility(R.id.moon, View.GONE);
+        v.setViewVisibility(R.id.lunar, View.GONE);
         String hol = Koyomi.holiday(d);
         String sk = Store.showSekki(c) ? Koyomi.sekki(d) : null;
         boolean off = Store.offDays(c).contains(d);
         StringBuilder top = new StringBuilder();
         if (hol != null) top.append(hol);
+        for (String ev : Kotoba.events(d)) top.append(top.length() > 0 ? "・" : "").append(ev);
         if (sk != null) top.append(top.length() > 0 ? "・" : "").append(sk);
         if (off) top.append(top.length() > 0 ? "・" : "").append(Store.offLabel(c, d));
         if (top.length() > 0) {
             v.setViewVisibility(R.id.holiday, View.VISIBLE);
             v.setTextViewText(R.id.holiday, top.toString());
-            v.setTextColor(R.id.holiday, hol != null ? MonthView.RED : 0xFF2E7D32);
+            v.setTextColor(R.id.holiday, hol != null ? MonthView.RED : CalendarActivity.ACCENT);
         } else v.setViewVisibility(R.id.holiday, View.GONE);
-        // ズバリ（短い言い方で1行）。色は カレンダーの画面と同じ
-        Zubari.Result z = Zubari.of(d);
-        v.setTextViewText(R.id.zubari, "ズバリ " + z.shortText);
-        v.setTextColor(R.id.zubari, CalendarActivity.TONE_COLOR[z.tone + 1]);
-        // 運勢・吉日・凶日（1行）
-        StringBuilder kb = new StringBuilder();
-        Shichu.Chart ch = Store.chart(c);
-        if (ch != null) kb.append("運勢").append(Shichu.judge(ch, d).level());
-        if (Store.showKichi(c)) { boolean first = true; for (String k : Koyomi.kichijitsu(d)) { kb.append(first ? (kb.length() > 0 ? " ★" : "★") : "・").append(k); first = false; } }
-        if (Store.showKyo(c)) for (String k : Koyomi.kyojitsu(d)) kb.append(kb.length() > 0 ? "・" : "").append(k);
-        if (kb.length() > 0) { v.setViewVisibility(R.id.kichi, View.VISIBLE); v.setTextViewText(R.id.kichi, kb.toString()); }
-        else v.setViewVisibility(R.id.kichi, View.GONE);
+        // 今日のお守りことば（最初の一言。押すとアプリで全文）
+        Kotoba.Word w = Kotoba.morning(d, off);
+        v.setTextViewText(R.id.zubari, w.isQuote() ? "「" + w.line + "」" + w.credit() : w.line);
+        v.setTextColor(R.id.zubari, CalendarActivity.ACCENT);
+        v.setViewVisibility(R.id.kichi, View.GONE);
+        android.util.Log.i("koyomi", "今日のウィジェットの言葉：" + w.line);
 
         v.setTextViewText(R.id.alarm, alarmText(c));
 
@@ -111,6 +103,7 @@ public class TodayWidget extends AppWidgetProvider {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent po = PendingIntent.getActivity(c, 500000 + wid % 1000, open, fl);
         v.setOnClickPendingIntent(R.id.left, po);
+        v.setOnClickPendingIntent(R.id.zubari, po);
         v.setOnClickPendingIntent(R.id.events, po);
         Intent add = new Intent(c, EventEditActivity.class).putExtra(EventEditActivity.EXTRA_DAY, d).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(R.id.btn_add, PendingIntent.getActivity(c, 510000 + wid % 1000, add, fl));

@@ -59,7 +59,7 @@ public class RingActivity extends Activity {
 
         int d = EventRepo.today();
         String hol = Koyomi.holiday(d);
-        TextView date = Ui.bold(this, Ui.md(d) + "　" + Koyomi.ROKUYO[Koyomi.rokuyo(d)] + (hol != null ? "　" + hol : ""), 20, 0xFFB0BEC5);
+        TextView date = Ui.bold(this, Ui.md(d) + (hol != null ? "　" + hol : ""), 20, 0xFFB0BEC5);
         date.setGravity(Gravity.CENTER);
         root.addView(date);
         clock = Ui.bold(this, Ui.hm(System.currentTimeMillis()), 84, Color.WHITE);
@@ -73,6 +73,25 @@ public class RingActivity extends Activity {
             n.setGravity(Gravity.CENTER);
             root.addView(n);
         }
+
+        // 今日のお守りことば（起きてすぐ目に入るように）
+        Kotoba.Word w = Kotoba.morning(d, Store.offDays(this).contains(d));
+        android.util.Log.i("koyomi", "鳴る画面の言葉：" + w.line);
+        TextView wl = Ui.bold(this, w.isQuote() ? "「" + w.line + "」" : w.line, 20, Color.WHITE);
+        wl.setGravity(Gravity.CENTER);
+        wl.setLineSpacing(0, 1.15f);
+        wl.setPadding(0, Ui.dp(this, 28), 0, 0);
+        root.addView(wl);
+        if (w.isQuote()) {
+            TextView cr = Ui.text(this, w.credit(), 14, 0xFFB0BEC5);
+            cr.setGravity(Gravity.CENTER);
+            root.addView(cr);
+        }
+        TextView wa = Ui.text(this, w.ask, 16, 0xFFCFD8DC);
+        wa.setGravity(Gravity.CENTER);
+        wa.setLineSpacing(0, 1.15f);
+        wa.setPadding(0, Ui.dp(this, 8), 0, 0);
+        root.addView(wa);
 
         LinearLayout space = new LinearLayout(this);
         root.addView(space, new LinearLayout.LayoutParams(1, 0, 1));

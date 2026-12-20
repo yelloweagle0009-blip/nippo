@@ -239,4 +239,18 @@ public final class Store {
             sp(c).edit().putString("feels", o.toString()).apply();
         } catch (Exception ignore) { }
     }
+
+    // ───────── お守りことば：お気に入り（言葉の id を新しい順に、改行で区切って持つ） ─────────
+    public static List<String> favs(Context c) {
+        List<String> out = new ArrayList<>();
+        for (String s : sp(c).getString("fav_words", "").split("\n")) if (!s.isEmpty()) out.add(s);
+        return out;
+    }
+    public static boolean isFav(Context c, String id) { return favs(c).contains(id); }
+    public static void setFav(Context c, String id, boolean on) {
+        List<String> l = favs(c);
+        l.remove(id);
+        if (on) l.add(0, id);
+        sp(c).edit().putString("fav_words", android.text.TextUtils.join("\n", l)).apply();
+    }
 }

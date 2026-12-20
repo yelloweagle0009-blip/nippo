@@ -245,11 +245,14 @@ public class MonthView extends View {
             cv.drawText(fit(hol, cw - 2 * pad), x + pad, cursor + small, p);
             cursor += small + 1.5f * dp;
         }
-        if (showSekki && hol == null) {
-            String sk = Koyomi.sekki(d);
+        if (hol == null) {
+            // 年中行事（節分・母の日・七夕など）は紫、二十四節気は緑。祝日の日は祝日だけ
+            java.util.List<String> evs0 = Kotoba.events(d);
+            String sk = !evs0.isEmpty() ? evs0.get(0) : showSekki ? Koyomi.sekki(d) : null;
             if (sk != null) {
-                p.setColor(inMonth ? 0xFF2E7D32 : 0x662E7D32);
-                cv.drawText(sk, x + pad, cursor + small, p);
+                int col = !evs0.isEmpty() ? CalendarActivity.ACCENT : 0xFF2E7D32;
+                p.setColor(inMonth ? col : (col & 0x00FFFFFF) | 0x66000000);
+                cv.drawText(fit(sk, cw - 2 * pad), x + pad, cursor + small, p);
                 cursor += small + 1.5f * dp;
             }
         }
