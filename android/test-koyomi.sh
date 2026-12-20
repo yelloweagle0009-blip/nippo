@@ -106,6 +106,17 @@ has "自分の占い|六曜|旧暦|吉日|満ち欠け" && ng "設定に占い�
 # 色（気分で変える）：「空」にすると、設定とカレンダーの帯が空の色（#1E88E5）になるか。終わったらラベンダーに戻す
 has "色（気分で変える）" || ng "設定に「色（気分で変える）」が無い"
 for c in ラベンダー さくら 夕焼け こがね 空 夜空 森 ココア すみ 日替わり; do has "色：$c" || ng "色の見本「$c」が無い"; done
+# 色の名前が2行に割れていないか（1行の高さより高い字の欄が無いか）
+python3 - <<'PYEOF' || ng "色の名前が2行に割れている（例：「ラベン／ダー」）"
+import re,sys
+x=open('out/ui.xml',encoding='utf-8').read()
+h=[]
+for n in ['ラベンダー','さくら','日替わり']:
+    m=re.search(r'<node [^>]*text="'+n+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    if not m: sys.exit(1)
+    h.append(int(m.group(4))-int(m.group(2)))
+print('色の名前の高さ',h); sys.exit(0 if max(h) <= min(h)*1.3 else 1)
+PYEOF
 adb logcat -c
 tap "色：空" || ng "色の見本「空」が押せない"
 sleep 3
