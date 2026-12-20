@@ -6,6 +6,6 @@
         <item name="android:colorAccent">#00897B</item>
         <item name="android:windowBackground">#FAFAFA</item>
     </style>
-    <string name="widget_month_desc">1か月のカレンダー。日曜・祝日は赤、土曜は青。六曜と予定も出ます</string>
-    <string name="widget_today_desc">今日の日付・六曜・祝日・次のアラーム・今日の予定</string>
+    <string name="widget_month_desc">1か月のカレンダー。日曜・祝日は赤、土曜は青。行事と予定も出ます</string>
+    <string name="widget_today_desc">今日の日付・祝日・今日のお守りことば・次のアラーム・今日の予定</string>
 </resources>
