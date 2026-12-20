@@ -19,7 +19,35 @@ import java.util.Locale;
 final class Ui {
     private Ui() {}
 
-    static final int PRIMARY = 0xFF00796B, PRIMARY_DARK = 0xFF004D40, BG = 0xFFFAFAFA, CARD = 0xFFFFFFFF, SUB = 0xFF616161;
+    /** 帯とボタンの色。設定の「色」で変わる（load で入れ直す） */
+    static int PRIMARY = 0xFF6A4C93, PRIMARY_DARK = 0xFF4A3470;
+    static final int BG = 0xFFFAFAFA, CARD = 0xFFFFFFFF, SUB = 0xFF616161;
+    /** 今の色の組 */
+    static Theme T = Theme.ALL[0];
+    /** 画面の色の組（AlertDialog のボタンなどの色）。Theme.ALL と同じ並び */
+    static final int[] STYLES = {R.style.KoyomiTheme_T0, R.style.KoyomiTheme_T1, R.style.KoyomiTheme_T2, R.style.KoyomiTheme_T3, R.style.KoyomiTheme_T4,
+            R.style.KoyomiTheme_T5, R.style.KoyomiTheme_T6, R.style.KoyomiTheme_T7, R.style.KoyomiTheme_T8};
+    static final int[] WIDGET_BG = {R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3, R.drawable.widget_bg_4,
+            R.drawable.widget_bg_5, R.drawable.widget_bg_6, R.drawable.widget_bg_7, R.drawable.widget_bg_8};
+    static final int[] WIDGET_BTN = {R.drawable.widget_btn_0, R.drawable.widget_btn_1, R.drawable.widget_btn_2, R.drawable.widget_btn_3, R.drawable.widget_btn_4,
+            R.drawable.widget_btn_5, R.drawable.widget_btn_6, R.drawable.widget_btn_7, R.drawable.widget_btn_8};
+
+    /** 設定の色を読んで、色の値を入れ直す。返り値は Theme.ALL の番号 */
+    static int load(Context c) {
+        T = Theme.of(Store.theme(c), EventRepo.today());
+        int i = 0;
+        for (int k = 0; k < Theme.ALL.length; k++) if (Theme.ALL[k] == T) i = k;
+        PRIMARY = T.primary; PRIMARY_DARK = T.dark;
+        CalendarActivity.ACCENT = T.accent;
+        return i;
+    }
+
+    /** 画面を作る前に呼ぶ（super.onCreate の前）。色を読み、画面の色の組を当てる */
+    static int theme(android.app.Activity a) {
+        int i = load(a);
+        a.setTheme(STYLES[i]);
+        return i;
+    }
     static final int BAR_H = 56;
     static final String[] WD = {"日", "月", "火", "水", "木", "金", "土"};
 
