@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ズバリ暦（旧名 こよみ）：カレンダー（祝日・六曜・旧暦・予定）とアラーム。運行日報の画面・カメラは使わない -->
+<!-- お守りことば（旧名 ズバリ暦・こよみ）：毎日の言葉とカレンダー（祝日・行事・予定）とアラーム。運行日報の画面・カメラは使わない -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
@@ -67,13 +67,13 @@
         </receiver>
         <service android:name="jp.nippo.koyomi.RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
-        <receiver android:name="jp.nippo.koyomi.MonthWidget" android:exported="true" android:label="ズバリ暦（月）">
+        <receiver android:name="jp.nippo.koyomi.MonthWidget" android:exported="true" android:label="お守りことば（月）">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_month_info" />
         </receiver>
-        <receiver android:name="jp.nippo.koyomi.TodayWidget" android:exported="true" android:label="ズバリ暦（今日）">
+        <receiver android:name="jp.nippo.koyomi.TodayWidget" android:exported="true" android:label="お守りことば（今日）">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
