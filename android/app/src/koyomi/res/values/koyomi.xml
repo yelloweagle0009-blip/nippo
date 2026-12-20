@@ -1,10 +1,55 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="KoyomiTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#6A4C93</item>
+        <item name="android:colorPrimaryDark">#4A3470</item>
+        <item name="android:colorAccent">#6A4C93</item>
+        <item name="android:windowBackground">#FAFAFA</item>
+    </style>
+    <style name="KoyomiTheme.T0" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#6A4C93</item>
+        <item name="android:colorPrimaryDark">#4A3470</item>
+        <item name="android:colorAccent">#6A4C93</item>
+    </style>
+    <style name="KoyomiTheme.T1" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#D0567F</item>
+        <item name="android:colorPrimaryDark">#A33A5E</item>
+        <item name="android:colorAccent">#D0567F</item>
+    </style>
+    <style name="KoyomiTheme.T2" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#E0662A</item>
+        <item name="android:colorPrimaryDark">#B04A15</item>
+        <item name="android:colorAccent">#E0662A</item>
+    </style>
+    <style name="KoyomiTheme.T3" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#B7860B</item>
+        <item name="android:colorPrimaryDark">#886308</item>
+        <item name="android:colorAccent">#B7860B</item>
+    </style>
+    <style name="KoyomiTheme.T4" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#1E88E5</item>
+        <item name="android:colorPrimaryDark">#1565C0</item>
+        <item name="android:colorAccent">#1E88E5</item>
+    </style>
+    <style name="KoyomiTheme.T5" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#303F9F</item>
+        <item name="android:colorPrimaryDark">#1A237E</item>
+        <item name="android:colorAccent">#303F9F</item>
+    </style>
+    <style name="KoyomiTheme.T6" parent="KoyomiTheme">
         <item name="android:colorPrimary">#00796B</item>
         <item name="android:colorPrimaryDark">#004D40</item>
-        <item name="android:colorAccent">#00897B</item>
-        <item name="android:windowBackground">#FAFAFA</item>
+        <item name="android:colorAccent">#00796B</item>
+    </style>
+    <style name="KoyomiTheme.T7" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#795548</item>
+        <item name="android:colorPrimaryDark">#4E342E</item>
+        <item name="android:colorAccent">#795548</item>
+    </style>
+    <style name="KoyomiTheme.T8" parent="KoyomiTheme">
+        <item name="android:colorPrimary">#455A64</item>
+        <item name="android:colorPrimaryDark">#263238</item>
+        <item name="android:colorAccent">#455A64</item>
     </style>
     <string name="widget_month_desc">1か月のカレンダー。日曜・祝日は赤、土曜は青。行事と予定も出ます</string>
     <string name="widget_today_desc">今日の日付・祝日・今日のお守りことば・次のアラーム・今日の予定</string>
