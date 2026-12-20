@@ -487,6 +487,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         MonthWidget.updateAll(this);
         TodayWidget.updateAll(this);
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        shownDay = Integer.MIN_VALUE;   // 下の欄を一番上（日付と「［有給］」などの印）に戻して、変わったことが見えるようにする
         refresh();
     }
 
