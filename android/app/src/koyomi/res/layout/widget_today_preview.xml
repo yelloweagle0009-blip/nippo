@@ -20,7 +20,7 @@
             android:textSize="12sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="⏰ 明日 6:00"
-            android:textSize="14sp" android:textStyle="bold" android:textColor="#00796B" android:paddingTop="2dp" />
+            android:textSize="14sp" android:textStyle="bold" android:textColor="#6A4C93" android:paddingTop="2dp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="● 10:00 予定"
             android:textSize="14sp" android:textColor="#212121" android:paddingTop="2dp" android:maxLines="1" />
     </LinearLayout>

@@ -2,7 +2,7 @@
 <!-- お守りことば：今日のウィジェット（今日の日付・祝日・行事・今日の言葉・次のアラーム・今日の予定） -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:background="@drawable/widget_bg" android:padding="10dp">
+    android:orientation="horizontal" android:background="@drawable/widget_bg_0" android:padding="10dp">
     <LinearLayout android:id="@+id/left" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="92dp"
         android:orientation="vertical" android:gravity="center_horizontal" android:paddingEnd="10dp">
         <TextView android:id="@+id/month" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -31,7 +31,7 @@
             android:textSize="12sp" android:textStyle="bold" android:textColor="#B8860B" android:maxLines="1" android:ellipsize="end"
             android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" />
         <TextView android:id="@+id/alarm" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:textSize="14sp" android:textStyle="bold" android:textColor="#00796B" android:maxLines="2" android:ellipsize="end" android:paddingTop="2dp" android:paddingBottom="2dp" />
+            android:textSize="14sp" android:textStyle="bold" android:textColor="#6A4C93" android:maxLines="2" android:ellipsize="end" android:paddingTop="2dp" android:paddingBottom="2dp" />
         <LinearLayout android:id="@+id/events" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/e0" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"
                 android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:textColor="#212121" android:paddingTop="2dp" />
@@ -46,9 +46,9 @@
         </LinearLayout>
         <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
             <TextView android:id="@+id/btn_add" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-                android:gravity="center" android:text="＋予定" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#00796B" android:background="@drawable/widget_btn" />
+                android:gravity="center" android:text="＋予定" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#6A4C93" android:background="@drawable/widget_btn_0" />
             <TextView android:id="@+id/btn_alarm" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:gravity="center" android:text="⏰" android:contentDescription="アラーム" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#00796B" android:background="@drawable/widget_btn" />
+                android:gravity="center" android:text="⏰" android:contentDescription="アラーム" android:textSize="13sp" android:maxLines="1" android:textStyle="bold" android:textColor="#6A4C93" android:background="@drawable/widget_btn_0" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
