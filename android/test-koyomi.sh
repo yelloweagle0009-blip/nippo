@@ -465,16 +465,26 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "36" ]; then
   adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e mobile hide -e airplane hide >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+  # 試験で足した予定「KoyomiShiken」は、Play の画面では普通の予定の名前にする（スマホの中のカレンダーの名前を書き換える）
+  adb shell "content update --uri 'content://com.android.calendar/events?caller_is_syncadapter=true&account_name=koyomi_test&account_type=LOCAL' --bind title:s:家族で夕食 --where \"title='KoyomiShiken'\""
+  adb shell content query --uri content://com.android.calendar/events --projection _id:title | tee out/events-store.txt
+  grep -q "家族で夕食" out/events-store.txt || ng "（Play の画面）試験の予定の名前を書き換えられない"
   # 1) 言葉のカレンダー（2026/12/21：ソロー）  2) 言葉を押した全文と出典  3) 行事の多い月（2027年2月：節分・バレンタイン）
+  # 7) 色を選べる設定の画面
   # 4) 目覚ましが鳴った画面（言葉が出る）  5) アラームの一覧  6) ホーム画面のウィジェット
   adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2026 12 21) >/dev/null; sleep 3
   shot store-1-calendar
+  has "KoyomiShiken" && ng "（Play の画面）試験の予定の名前（KoyomiShiken）が写っている"
   hasF "毎朝が、「今日もシンプルに生きよう」" || ng "（Play の画面）2026/12/21 の言葉が出ない"
   tap "^「毎朝が" || ng "（Play の画面）言葉が押せない"
   sleep 2; shot store-2-word
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell am start -W --activity-clear-top -n $P/.CalendarActivity --ei day $(jdn 2027 2 3) >/dev/null; sleep 3
   shot store-3-events
+  tap "\\|設定$" || ng "（Play の画面）⚙が押せない"
+  sleep 3; shot store-7-colors
+  has "色（気分で変える）" || ng "（Play の画面）設定に色の欄が無い"
+  adb shell input keyevent KEYCODE_BACK; sleep 2
   tap "\\|アラーム$" || ng "（Play の画面）アラームが押せない"
   sleep 2; shot store-5-alarm
   # 鳴った直後は上に通知が重なるので、上へはらって消してから撮る
