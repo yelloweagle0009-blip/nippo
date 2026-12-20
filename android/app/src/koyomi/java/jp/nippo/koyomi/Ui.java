@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.Calendar;
+import jp.nippo.unkou.R;
 import java.util.Locale;
 
 /** 画面の部品を作る小さな道具（XML を使わずに組み立てる） */
