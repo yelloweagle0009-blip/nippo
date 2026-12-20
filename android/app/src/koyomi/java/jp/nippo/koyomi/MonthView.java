@@ -248,7 +248,7 @@ public class MonthView extends View {
         if (hol == null) {
             // 年中行事（節分・母の日・七夕など）は紫、二十四節気は緑。祝日の日は祝日だけ
             java.util.List<String> evs0 = Kotoba.events(d);
-            String sk = !evs0.isEmpty() ? evs0.get(0) : showSekki ? Koyomi.sekki(d) : null;
+            String sk = !evs0.isEmpty() ? Kotoba.shortName(evs0.get(0)) : showSekki ? Koyomi.sekki(d) : null;
             if (sk != null) {
                 int col = !evs0.isEmpty() ? CalendarActivity.ACCENT : 0xFF2E7D32;
                 p.setColor(inMonth ? col : (col & 0x00FFFFFF) | 0x66000000);

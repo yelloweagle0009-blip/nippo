@@ -315,11 +315,14 @@ public final class Kotoba {
         return out;
     }
 
-    /** カレンダーの升に出す短い名前（祝日のない日に、行事→二十四節気の順で1つ） */
-    public static String cellLabel(int d) {
-        List<String> ev = events(d);
-        if (!ev.isEmpty()) return ev.get(0);
-        return Koyomi.sekki(d);
+    /** カレンダーの升に出す短い名前（升が狭いので、長い行事名は縮める） */
+    public static String shortName(String ev) {
+        switch (ev) {
+            case "クリスマスイブ": return "イブ";
+            case "バレンタインデー": return "バレンタイン";
+            case "土用の丑の日": return "土用丑";
+            default: return ev;
+        }
     }
 
     /** 「今日は何の日？」を調べる Google 検索の言葉（例：12月20日 何の日） */

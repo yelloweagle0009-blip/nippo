@@ -141,7 +141,7 @@ public class MonthWidget extends AppWidgetProvider {
             if (hol != null) { sub = shortHoliday(hol); subCol = MonthView.RED; }
             else {
                 List<String> evs = Kotoba.events(d);
-                if (!evs.isEmpty()) { sub = shortHoliday(evs.get(0)); subCol = CalendarActivity.ACCENT; }
+                if (!evs.isEmpty()) { sub = shortHoliday(Kotoba.shortName(evs.get(0))); subCol = CalendarActivity.ACCENT; }
             }
             if (!in) subCol = (subCol & 0x00FFFFFF) | 0x55000000;
             if (sub != null) {
