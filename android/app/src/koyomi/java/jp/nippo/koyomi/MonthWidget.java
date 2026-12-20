@@ -100,6 +100,10 @@ public class MonthWidget extends AppWidgetProvider {
     static void draw(Context c, AppWidgetManager m, int wid) {
         Store.loadHolidays(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_month);
+        // 設定の「色」：地の色と、◀ ▶ ＋ の色
+        int ti = Ui.load(c);
+        v.setInt(R.id.root, "setBackgroundResource", Ui.WIDGET_BG[ti]);
+        for (int id : new int[]{R.id.prev, R.id.next, R.id.add}) v.setTextColor(id, Ui.PRIMARY);
         int idx = shownMonth(c, wid);
         int y = idx / 12, mo = idx % 12 + 1;
         v.setTextViewText(R.id.title, y + "年" + mo + "月");
@@ -168,7 +172,7 @@ public class MonthWidget extends AppWidgetProvider {
             }
             v.setTextViewText(cells[i], sb);
             int bg = 0x00000000;
-            if (d == today) bg = 0xFFFF7043;
+            if (d == today) bg = Ui.PRIMARY;   // 今日は選んだ色
             else if (off.contains(d)) bg = 0x2243A047;
             else if (hol != null && in) bg = 0x14D32F2F;
             v.setInt(cells[i], "setBackgroundColor", bg);

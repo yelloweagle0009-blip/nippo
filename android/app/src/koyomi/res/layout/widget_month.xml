@@ -2,17 +2,17 @@
 <!-- こよみ：月のウィジェット（日曜・祝日は赤、土曜は青、六曜、予定） -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="6dp">
+    android:orientation="vertical" android:background="@drawable/widget_bg_0" android:padding="6dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/prev" android:layout_width="44dp" android:layout_height="match_parent" android:gravity="center"
-            android:text="◀" android:textSize="18sp" android:textColor="#00796B" />
+            android:text="◀" android:textSize="18sp" android:textColor="#6A4C93" />
         <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:gravity="center" android:textSize="17sp" android:textStyle="bold" android:textColor="#212121"
             android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp" android:autoSizeStepGranularity="1sp" />
         <TextView android:id="@+id/next" android:layout_width="44dp" android:layout_height="match_parent" android:gravity="center"
-            android:text="▶" android:textSize="18sp" android:textColor="#00796B" />
+            android:text="▶" android:textSize="18sp" android:textColor="#6A4C93" />
         <TextView android:id="@+id/add" android:layout_width="44dp" android:layout_height="match_parent" android:gravity="center"
-            android:text="＋" android:textSize="22sp" android:textStyle="bold" android:textColor="#00796B" />
+            android:text="＋" android:textSize="22sp" android:textStyle="bold" android:textColor="#6A4C93" />
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="2dp">
             <TextView android:id="@+id/w0" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"

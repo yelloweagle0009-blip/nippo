@@ -66,6 +66,9 @@ public final class Store {
     }
 
     // ───────── 表示の設定 ─────────
+    /** 画面とウィジェットの色（Theme の番号。Theme.DAILY＝日替わり）。前の版から使っている人も、最初はラベンダー */
+    public static int theme(Context c) { return sp(c).getInt("theme", 0); }
+    public static void setTheme(Context c, int v) { sp(c).edit().putInt("theme", v).apply(); }
     public static boolean mondayFirst(Context c) { return sp(c).getBoolean("monday_first", false); }
     public static void setMondayFirst(Context c, boolean v) { sp(c).edit().putBoolean("monday_first", v).apply(); }
     /** 六曜の出し方：0=全部 1=大安と仏滅だけ 2=出さない */

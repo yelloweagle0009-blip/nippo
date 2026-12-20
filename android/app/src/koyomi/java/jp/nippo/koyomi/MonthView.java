@@ -172,7 +172,7 @@ public class MonthView extends View {
         // 背景
         if (hol != null) { p.setColor(HOLBG); cv.drawRect(x, y, x + cw, y + ch, p); }
         if (off) { p.setColor(OFF); cv.drawRect(x, y, x + cw, y + ch, p); }
-        if (d == selected) { p.setColor(SEL); cv.drawRect(x, y, x + cw, y + ch, p); }
+        if (d == selected) { p.setColor(Ui.T.sel()); cv.drawRect(x, y, x + cw, y + ch, p); }
         if (picked.contains(d)) {
             p.setColor(0x5542A5F5);
             cv.drawRect(x, y, x + cw, y + ch, p);
@@ -195,7 +195,7 @@ public class MonthView extends View {
         if (d == today) {
             float r = numSize * 0.78f;
             float cx = nx + p.measureText(num) / 2, cy = ny - numSize * 0.36f;
-            p.setColor(TODAY);
+            p.setColor(Ui.T.primary);   // 今日の丸は、選んだ色
             cv.drawCircle(cx, cy, r, p);
             p.setColor(Color.WHITE);
         } else {

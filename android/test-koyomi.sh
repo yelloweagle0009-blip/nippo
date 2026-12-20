@@ -54,7 +54,7 @@ jdn(){ python3 -c "import datetime;print(datetime.date($1,$2,$3).toordinal()+172
 K=app/src/koyomi/java/jp/nippo/koyomi
 if command -v javac >/dev/null; then
   mkdir -p out/kt
-  ( cd android && javac -encoding UTF-8 -sourcepath /nonexistent -d ../out/kt $K/Koyomi.java $K/Vsop87.java $K/Kotoba.java $K/KotobaData.java test-kotoba/KotobaCheck.java ) \
+  ( cd android && javac -encoding UTF-8 -sourcepath /nonexistent -d ../out/kt $K/Koyomi.java $K/Vsop87.java $K/Kotoba.java $K/KotobaData.java $K/Theme.java test-kotoba/KotobaCheck.java ) \
     && java -cp out/kt KotobaCheck || ng "言葉のデータの試験に通らない"
 else ng "javac が無いので、言葉のデータを確かめられない"; fi
 
@@ -93,7 +93,7 @@ hasFs "― 荘子『荘子』" || ng "2026/12/9 に「― 荘子『荘子』」�
 # 占い・暦の吉凶・月はもう出さない（2026/12/9 は前の版では大安）
 has "大安|仏滅|先勝|友引|先負|赤口|月齢|ズバリ|運勢" && ng "六曜・月齢・ズバリ・運勢のどれかがまだ出ている"
 D0=$(adb shell wm density | tr -d '\r' | grep -oE '[0-9]+' | tail -1)
-#  ・上の緑の帯の高さが、カレンダー・設定・アラームの画面で同じ（56dp）か
+#  ・上の色の帯の高さが、カレンダー・設定・アラームの画面で同じ（56dp）か
 CALBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4-2026-12-09.png $D0)
 tap "\|設定$" || ng "「⚙」が押せない"
 sleep 2
@@ -103,6 +103,37 @@ SETBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4b-settings.png $D0)
 has "お気に入りの言葉を読む" || ng "設定に「お気に入りの言葉を読む」が無い"
 python3 android/test-koyomi-look.py oneline out/ui.xml $D0 "お気に入りの言葉を読む" || ng "設定の「お気に入りの言葉を読む」が1行に収まっていない"
 has "自分の占い|六曜|旧暦|吉日|満ち欠け" && ng "設定に占い・六曜・旧暦・吉日・月の項目がまだある"
+# 色（気分で変える）：「空」にすると、設定とカレンダーの帯が空の色（#1E88E5）になるか。終わったらラベンダーに戻す
+has "色（気分で変える）" || ng "設定に「色（気分で変える）」が無い"
+for c in ラベンダー さくら 夕焼け こがね 空 夜空 森 ココア すみ 日替わり; do has "色：$c" || ng "色の見本「$c」が無い"; done
+# 色の名前が2行に割れていないか（1行の高さより高い字の欄が無いか）
+python3 - <<'PYEOF' || ng "色の名前が2行に割れている（例：「ラベン／ダー」）"
+import re,sys
+x=open('out/ui.xml',encoding='utf-8').read()
+h=[]
+for n in ['ラベンダー','さくら','日替わり']:
+    m=re.search(r'<node [^>]*text="'+n+r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    if not m: sys.exit(1)
+    h.append(int(m.group(4))-int(m.group(2)))
+print('色の名前の高さ',h); sys.exit(0 if max(h) <= min(h)*1.3 else 1)
+PYEOF
+adb logcat -c
+tap "色：空" || ng "色の見本「空」が押せない"
+sleep 3
+shot 4d-color-sky
+adb logcat -d -s koyomi:I | grep -q "色を変えた：空" || ng "「空」を押しても色が変わった記録が無い"
+SKYBAR=$(python3 android/test-koyomi-look.py bar out/koyomi-4d-color-sky.png $D0 1E88E5)
+python3 -c "import sys;sys.exit(0 if 54<=float(sys.argv[1])<=58 else 1)" "$SKYBAR" || ng "「空」にしても設定の帯が空の色にならない（${SKYBAR}dp）"
+has "色：空（選んでいる）" || ng "「空」を選んでも印（✓）が付かない"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+shot 4e-calendar-sky
+SKYCAL=$(python3 android/test-koyomi-look.py bar out/koyomi-4e-calendar-sky.png $D0 1E88E5)
+python3 -c "import sys;sys.exit(0 if 54<=float(sys.argv[1])<=58 else 1)" "$SKYCAL" || ng "「空」にして戻っても、カレンダーの帯が空の色にならない（${SKYCAL}dp）"
+tap "\|設定$" || ng "「⚙」が押せない（色を戻す）"
+sleep 2
+tap "色：ラベンダー" || ng "色の見本「ラベンダー」が押せない"
+sleep 3
+has "色：ラベンダー（選んでいる）" || ng "ラベンダーに戻せない"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap "\|アラーム$" || ng "「⏰」が押せない"
 sleep 2
@@ -364,6 +395,10 @@ done
 adb shell input keyevent KEYCODE_HOME
 sleep 4
 shot 15-home-widgets
+# ウィジェットに、選んだ色（ラベンダー）が出ているか（今日の丸・ボタン・地の色）
+WC=$(python3 android/test-koyomi-look.py count out/koyomi-15-home-widgets.png 6A4C93)
+echo "ウィジェットのラベンダーの点：$WC"
+[ "${WC:-0}" -ge 100 ] || ng "ウィジェットに選んだ色（ラベンダー）が出ていない（$WC 点）"
 # ウィジェットは1〜3ページ目のどこかに置かれる（ホーム画面の空き具合で変わる）。描かれるまで少し待つこともあるので、各ページで2回見る
 # 今日のウィジェットに、今日のお守りことばが出るか（アプリが出した言葉を記録から取り、ホーム画面の字と照らす）
 TW=$(adb logcat -d -s koyomi:I | tr -d '\r' | grep -o "今日のウィジェットの言葉：.*" | tail -1 | sed 's/^今日のウィジェットの言葉：//' | cut -c1-10)

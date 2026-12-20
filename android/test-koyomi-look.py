@@ -1,5 +1,6 @@
 # ズバリ暦の見た目の試験（テスターの指摘 12/12 の3つ）。画面の写真（PNG）と画面の部品の一覧（uiautomator の xml）を読んで確かめる
-#   bar  <png> <density>                      上の緑の帯（#00796B）の高さを dp で出す
+#   bar  <png> <density> [色]                 上の帯（設定の色。省略時はラベンダー #6A4C93）の高さを dp で出す
+#   count <png> <色>                          その色に近い点の数（ウィジェットに選んだ色が出ているか）
 #   moon <png> <ui.xml> <density> <scale> <行の数>   月の形が六曜の文字にかかっていないか（かかっていたら 1 で終わる）
 #   oneline <ui.xml> <density> <文字>          その文字のボタンが1行に収まっているか（2行なら 1 で終わる）
 # PNG の読み込みは Python だけで書いている（試験の機械に Pillow が無くても動くように）
@@ -53,8 +54,8 @@ def bounds(n):
 mode = sys.argv[1]
 if mode == 'bar':
     img = png(sys.argv[2]); dens = float(sys.argv[3]) / 160
-    G = rgb(0x00796B)
-    # 左端から少し入った所を上から下へ見て、緑の帯が続く長さを数える
+    G = rgb(int(sys.argv[4], 16) if len(sys.argv) > 4 else 0x6A4C93)
+    # 左端から少し入った所を上から下へ見て、色の帯が続く長さを数える
     best = 0
     for x in (3, 6):
         run = 0; mx = 0
@@ -63,6 +64,10 @@ if mode == 'bar':
             else: run = 0
         best = max(best, mx)
     print(f'{best / dens:.1f}')
+elif mode == 'count':
+    img = png(sys.argv[2]); G = rgb(int(sys.argv[3], 16))
+    n = sum(1 for y in range(0, img[1], 2) for x in range(0, img[0], 2) if near(px(img, x, y), G, 10))
+    print(n)
 elif mode == 'moon':
     img = png(sys.argv[2]); xml = open(sys.argv[3], encoding='utf-8').read()
     dens = float(sys.argv[4]) / 160; scale = float(sys.argv[5]); nrows = int(sys.argv[6])

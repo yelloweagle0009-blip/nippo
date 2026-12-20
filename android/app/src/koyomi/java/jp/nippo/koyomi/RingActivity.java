@@ -35,6 +35,7 @@ public class RingActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
         super.onCreate(b);
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true);

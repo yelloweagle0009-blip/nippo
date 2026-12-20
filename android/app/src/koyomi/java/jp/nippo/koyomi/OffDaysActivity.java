@@ -42,6 +42,7 @@ public class OffDaysActivity extends Activity implements MonthView.Listener {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
         Store.loadHolidays(this);

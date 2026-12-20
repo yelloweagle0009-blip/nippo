@@ -29,6 +29,7 @@ public class FortuneActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
         Store.loadHolidays(this);

@@ -40,6 +40,12 @@ public class TodayWidget extends AppWidgetProvider {
     static void draw(Context c, AppWidgetManager m, int wid) {
         Store.loadHolidays(c);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_today);
+        // 設定の「色」：地の色・ボタン・アラームの字
+        int ti = Ui.load(c);
+        v.setInt(R.id.root, "setBackgroundResource", Ui.WIDGET_BG[ti]);
+        v.setInt(R.id.btn_add, "setBackgroundResource", Ui.WIDGET_BTN[ti]);
+        v.setInt(R.id.btn_alarm, "setBackgroundResource", Ui.WIDGET_BTN[ti]);
+        for (int id : new int[]{R.id.alarm, R.id.btn_add, R.id.btn_alarm}) v.setTextColor(id, Ui.PRIMARY);
         int d = EventRepo.today();
         int[] ymd = Koyomi.ymd(d);
         v.setTextViewText(R.id.month, ymd[1] + "月 " + Ui.WD[Koyomi.weekday(d)] + "曜日");

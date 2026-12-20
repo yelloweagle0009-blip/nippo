@@ -23,6 +23,7 @@ public class MatchActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
         LinearLayout root = new LinearLayout(this);

@@ -32,6 +32,7 @@ public class SettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
         super.onCreate(b);
         getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
         Store.loadHolidays(this);
@@ -46,6 +47,10 @@ public class SettingsActivity extends Activity {
         f.setPadding(p, 0, p, p * 3);
         sv.addView(f);
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        f.addView(head("色（気分で変える）"));
+        f.addView(colorGrid());
+        f.addView(Ui.text(this, "カレンダー・ボタン・今日の丸・言葉・ウィジェットの色が変わります。日曜・祝日の赤と土曜の青はそのままです。", 13, Ui.SUB), Ui.lp(this, 6));
 
         f.addView(head("ウィジェット（ホーム画面に置く）"));
         TextView wm = Ui.button(this, "月のカレンダーを置く", Color.WHITE, Ui.PRIMARY);
@@ -134,6 +139,64 @@ public class SettingsActivity extends Activity {
         TextView t = Ui.bold(this, s, 15, Ui.PRIMARY);
         t.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 4));
         return t;
+    }
+
+    /** 色の見本（丸）を5つずつ2段に並べる。押すとその色にして、ウィジェットも描き直す */
+    private LinearLayout colorGrid() {
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        int now = Store.theme(this);
+        int n = Theme.ALL.length + 1;   // 最後は「日替わり」
+        LinearLayout row = null;
+        for (int i = 0; i < n; i++) {
+            if (i % 5 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                grid.addView(row, Ui.lp(this, i == 0 ? 4 : 10));
+            }
+            final int choice = i == Theme.ALL.length ? Theme.DAILY : i;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            TextView dot = new TextView(this);
+            dot.setGravity(android.view.Gravity.CENTER);
+            dot.setTextColor(Color.WHITE);
+            dot.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20);
+            dot.setText(choice == now ? "✓" : "");
+            android.graphics.drawable.GradientDrawable g;
+            if (choice == Theme.DAILY) {
+                int[] cs = new int[Theme.ALL.length + 1];
+                for (int k = 0; k < Theme.ALL.length; k++) cs[k] = Theme.ALL[k].primary;
+                cs[Theme.ALL.length] = Theme.ALL[0].primary;
+                g = new android.graphics.drawable.GradientDrawable();
+                g.setColors(cs);
+                g.setGradientType(android.graphics.drawable.GradientDrawable.SWEEP_GRADIENT);
+            } else {
+                g = new android.graphics.drawable.GradientDrawable();
+                g.setColor(Theme.ALL[choice].primary);
+            }
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            if (choice == now) g.setStroke(Ui.dp(this, 3), 0xFF212121);
+            dot.setBackground(g);
+            cell.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+            TextView name = Ui.text(this, Theme.label(choice), 12, choice == now ? 0xFF212121 : Ui.SUB);
+            name.setGravity(android.view.Gravity.CENTER);
+            name.setMaxLines(1);   // 「ラベンダー」が2行に割れないよう、1行に収める（入らなければ字を小さく）
+            if (Build.VERSION.SDK_INT >= 26) name.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            else name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10);
+            name.setPadding(0, Ui.dp(this, 3), 0, 0);
+            cell.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            cell.setContentDescription("色：" + Theme.label(choice) + (choice == now ? "（選んでいる）" : ""));
+            cell.setOnClickListener(v -> {
+                Store.setTheme(this, choice);
+                android.util.Log.i("koyomi", "色を変えた：" + Theme.label(choice));
+                MonthWidget.updateAll(this);
+                TodayWidget.updateAll(this);
+                recreate();
+            });
+            row.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        }
+        return grid;
     }
 
     private RadioGroup radios(String[] items, int sel, IntCb cb) {

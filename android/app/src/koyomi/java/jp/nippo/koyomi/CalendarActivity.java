@@ -44,6 +44,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.theme(this);
+        themeAt = Ui.T;
         super.onCreate(b);
         Store.loadHolidays(this);
         getWindow().setStatusBarColor(Ui.PRIMARY_DARK);
@@ -95,7 +97,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         // 下：選んだ日の情報と予定
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(0xFFF5F5F5);
+        panel.setBackgroundColor(Ui.T.light);
         // 日付と、その日のカレンダーの情報（祝日・行事・二十四節気・自分の休み）。言葉より上に置く（狭い画面でも隠れないように）
         LinearLayout heads = new LinearLayout(this);
         heads.setOrientation(LinearLayout.VERTICAL);
@@ -112,7 +114,7 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         GradientDrawable cbg = new GradientDrawable();
         cbg.setColor(Color.WHITE);
         cbg.setCornerRadius(Ui.dp(this, 12));
-        cbg.setStroke(Ui.dp(this, 1), 0xFFE0D7EC);
+        cbg.setStroke(Ui.dp(this, 1), Ui.T.line);
         card.setBackground(cbg);
         wordHead = Ui.bold(this, "", 13, ACCENT);
         wordLine = Ui.bold(this, "", 18, MonthView.INK);
@@ -174,12 +176,12 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         panel.addView(dayList);
         // 下の欄は全体を上下に動かせるようにする（画面の小さいスマホでも釦や予定が隠れないように）
         daySv = new ScrollView(this);
-        daySv.setBackgroundColor(0xFFF5F5F5);
+        daySv.setBackgroundColor(Ui.T.light);
         daySv.addView(panel);
         root.addView(daySv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 44));
         // 広告（画面の一番下。「広告を消す」を買った人には出さない）
         adBox = new android.widget.FrameLayout(this);
-        adBox.setBackgroundColor(0xFFF5F5F5);
+        adBox.setBackgroundColor(Ui.T.light);
         adBox.setVisibility(View.GONE);
         root.addView(adBox, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         setContentView(root);
@@ -206,6 +208,8 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
 
     @Override protected void onResume() {
         super.onResume();
+        // 設定で色を変えて戻ってきたら、新しい色で作り直す
+        if (Theme.of(Store.theme(this), EventRepo.today()) != Ui.T || themeAt != Ui.T) { recreate(); return; }
         refresh();
         Ads.show(this, adBox);
         // 買ってあるかを Google Play に確かめ直す（入れ直した・別のスマホで買った場合も広告が消える）
@@ -305,7 +309,9 @@ public class CalendarActivity extends Activity implements MonthView.Listener {
         for (EventRepo.Ev e : list) dayList.addView(eventRow(e));
     }
 
-    static final int ACCENT = 0xFF6A4C93;   // お守りことばの色（落ち着いた紫）
+    /** この画面を作ったときの色 */
+    private Theme themeAt;
+    static int ACCENT = 0xFF6A4C93;   // 言葉・行事の色（設定の「色」で変わる。Ui.load で入れ直す）
 
     /** その日のカレンダーの情報：祝日・年中行事・二十四節気・自分の休み */
     private CharSequence dayInfo(int d) {
