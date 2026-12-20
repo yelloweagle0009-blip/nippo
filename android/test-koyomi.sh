@@ -433,7 +433,8 @@ if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "36" ]; then
   shot store-3-events
   tap "\\|アラーム$" || ng "（Play の画面）アラームが押せない"
   sleep 2; shot store-5-alarm
-  tap "月〜金" && { sleep 2; tap "試しに鳴らす" && { sleep 4; shot store-4-ring; tap "^止める\\|"; sleep 2; }; }
+  # 鳴った直後は上に通知が重なるので、上へはらって消してから撮る
+  tap "月〜金" && { sleep 2; tap "試しに鳴らす" && { sleep 4; adb shell input swipe $((SW/2)) $((SH*12/100)) $((SW/2)) 0 200; sleep 2; shot store-4-ring; tap "^止める\\|"; sleep 2; }; }
   adb shell input keyevent KEYCODE_BACK; sleep 1
   adb shell input keyevent KEYCODE_HOME; sleep 4
   for pg in 1 2 3 4; do
