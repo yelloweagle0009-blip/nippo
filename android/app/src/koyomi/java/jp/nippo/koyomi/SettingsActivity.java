@@ -181,6 +181,9 @@ public class SettingsActivity extends Activity {
             cell.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
             TextView name = Ui.text(this, Theme.label(choice), 12, choice == now ? 0xFF212121 : Ui.SUB);
             name.setGravity(android.view.Gravity.CENTER);
+            name.setMaxLines(1);   // 「ラベンダー」が2行に割れないよう、1行に収める（入らなければ字を小さく）
+            if (Build.VERSION.SDK_INT >= 26) name.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            else name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10);
             name.setPadding(0, Ui.dp(this, 3), 0, 0);
             cell.addView(name, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             cell.setContentDescription("色：" + Theme.label(choice) + (choice == now ? "（選んでいる）" : ""));
