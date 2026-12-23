@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""トラック道しるべ：道のデータを作る（GitHub Actions の中で動かす）
+
+材料（どれも無料・出典を書けば使える）
+  1. 国土地理院 ベクトルタイル「道路中心線」 experimental_rdcl（z16, GeoJSON）
+       道幅の区分 rnkWidth・道路の種類 rdCtg・高速 motorway・有料 tollSect・橋/トンネル state
+  2. JARTIC 交通規制情報（拡張版標準フォーマット k_2.1）の県別 ZIP
+       一方通行（共通規制種別コード 11）・車両通行止め（5）
+  3. OpenStreetMap（Overpass API） maxheight / maxweight の付いた道
+
+出力
+  out/michi_<県>.bin   スマホのアプリが読む道のデータ（形式は Graph.java と同じ）
+  out/stats.json        数の確認用
+"""
+import csv, io, json, math, os, struct, sys, time, urllib.request, urllib.parse, zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+UA = 'michi-data-builder (github.com/yelloweagle0009-blip/nippo)'
+OUT = sys.argv[1] if len(sys.argv) > 1 else 'out'
+PREF = os.environ.get('MICHI_PREF', 'yamanashi')
+# 試作の範囲（経度・緯度）：甲府盆地・南アルプス市・御坂峠・河口湖
+BBOX = tuple(float(v) for v in os.environ.get('MICHI_BBOX', '138.35,35.45,138.85,35.80').split(','))
+Z = 16
+os.makedirs(OUT, exist_ok=True)
+
+
+def get(url, data=None, tries=6, timeout=60):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers={'User-Agent': UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return 404, b''
+            if e.code in (429, 502, 503, 504):
+                time.sleep(5 * (i + 1)); continue
+            raise
+        except Exception:
+            time.sleep(3 * (i + 1))
+    raise RuntimeError('取れなかった: ' + url)
+
+
+def tile_xy(lon, lat):
+    n = 2 ** Z
+    x = int((lon + 180) / 360 * n)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+    return x, y
+
+
+def meters(a, b):
+    """経度緯度2点の距離（m）"""
+    R = 6371008.8
+    la1, la2 = math.radians(a[1]), math.radians(b[1])
+    dla = la2 - la1
+    dlo = math.radians(b[0] - a[0])
+    h = math.sin(dla / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin(dlo / 2) ** 2
+    return 2 * R * math.asin(math.sqrt(h))
+
+
+# ───────── 1. 国土地理院の道路中心線 ─────────
+x0, y1 = tile_xy(BBOX[0], BBOX[1])
+x1, y0 = tile_xy(BBOX[2], BBOX[3])
+tiles = [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+print('タイル', len(tiles), '枚', flush=True)
+
+
+def fetch_tile(t):
+    x, y = t
+    st, body = get(f'https://cyberjapandata.gsi.go.jp/xyz/experimental_rdcl/{Z}/{x}/{y}.geojson')
+    return t, (json.loads(body) if st == 200 and body else None)
+
+
+feats = []
+got = 0
+with ThreadPoolExecutor(6) as ex:
+    for i, (t, gj) in enumerate(ex.map(fetch_tile, tiles)):
+        if gj:
+            got += 1
+            for f in gj.get('features', []):
+                feats.append(f)
+        if i % 500 == 0:
+            print(' ', i, '/', len(tiles), flush=True)
+print('道路の線', len(feats), '本（タイル', got, '枚から）', flush=True)
+
+WIDTH = {'3m未満': 1, '3m-5.5m未満': 2, '5.5m-13m未満': 3, '13m-19.5m未満': 4, '19.5m以上': 5}
+CAT = {'国道': 1, '都道府県道': 2, '市区町村道等': 3, '高速自動車国道等': 4, 'その他': 5}
+
+nodes = {}       # (lon1e5, lat1e5) -> id
+node_xy = []     # [(lon, lat)]
+
+
+def node(pt):
+    k = (round(pt[0] * 1e5), round(pt[1] * 1e5))
+    i = nodes.get(k)
+    if i is None:
+        i = len(node_xy); nodes[k] = i; node_xy.append((k[0] / 1e5, k[1] / 1e5))
+    return i
+
+
+edges = []       # dict
+seen = set()
+for f in feats:
+    g = f.get('geometry') or {}
+    lines = g.get('coordinates') or []
+    if g.get('type') == 'LineString':
+        lines = [lines]
+    elif g.get('type') != 'MultiLineString':
+        continue
+    p = f.get('properties') or {}
+    for pts in lines:
+        if len(pts) < 2:
+            continue
+        a, b = node(pts[0]), node(pts[-1])
+        if a == b:
+            continue
+        key = (min(a, b), max(a, b), round(pts[len(pts) // 2][0] * 1e5), round(pts[len(pts) // 2][1] * 1e5))
+        if key in seen:   # タイルの境目で同じ線が二重に入ったもの
+            continue
+        seen.add(key)
+        L = sum(meters(pts[i], pts[i + 1]) for i in range(len(pts) - 1))
+        st = p.get('state') or p.get('type') or ''
+        flags = 0
+        if p.get('motorway') == 1: flags |= 4
+        if p.get('tollSect') == '有料': flags |= 8
+        if 'トンネル' in st: flags |= 16
+        if '橋' in st: flags |= 32
+        edges.append({'a': a, 'b': b, 'len': L, 'w': WIDTH.get(p.get('rnkWidth'), 0),
+                      'c': CAT.get(p.get('rdCtg'), 0), 'f': flags, 'h': 0, 'wt': 0, 'ban': 0,
+                      'pts': [(float(q[0]), float(q[1])) for q in pts]})
+print('点', len(node_xy), '区間', len(edges), flush=True)
+
+# 区間の線分を升目に入れて、近いものを速く探せるようにする
+CELL = 0.0005   # 約45m
+grid = {}
+for ei, e in enumerate(edges):
+    pts = e['pts']
+    for si in range(len(pts) - 1):
+        (ax, ay), (bx, by) = pts[si], pts[si + 1]
+        for cx in range(int(min(ax, bx) / CELL), int(max(ax, bx) / CELL) + 1):
+            for cy in range(int(min(ay, by) / CELL), int(max(ay, by) / CELL) + 1):
+                grid.setdefault((cx, cy), []).append((ei, si))
+
+
+def to_m(p, ref):
+    k = 111320 * math.cos(math.radians(ref[1]))
+    return ((p[0] - ref[0]) * k, (p[1] - ref[1]) * 110540)
+
+
+def nearest(pt, bearing=None, maxd=10.0):
+    """pt に最も近い区間の線分（向きが合うもの）。戻り値 (区間番号, 同じ向きなら+1 逆なら-1, 距離)"""
+    cx, cy = int(pt[0] / CELL), int(pt[1] / CELL)
+    best = None
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for ei, si in grid.get((cx + dx, cy + dy), ()):
+                a, b = edges[ei]['pts'][si], edges[ei]['pts'][si + 1]
+                A, B = to_m(a, pt), to_m(b, pt)
+                vx, vy = B[0] - A[0], B[1] - A[1]
+                l2 = vx * vx + vy * vy
+                t = 0 if l2 == 0 else max(0, min(1, -(A[0] * vx + A[1] * vy) / l2))
+                d = math.hypot(A[0] + t * vx, A[1] + t * vy)
+                if d > maxd:
+                    continue
+                sign = 0
+                if bearing is not None and l2 > 0:
+                    eb = math.atan2(vy, vx)
+                    diff = abs((eb - bearing + math.pi) % (2 * math.pi) - math.pi)
+                    if diff < math.radians(35): sign = 1
+                    elif diff > math.radians(145): sign = -1
+                    else: continue
+                if best is None or d < best[2]:
+                    best = (ei, sign, d)
+    return best
+
+
+def walk(pts, fn):
+    """規制の線をおよそ5m置きにたどって、重なる区間に fn(区間, 向き) をする。触れた区間の数を返す"""
+    hit = set()
+    for i in range(len(pts) - 1):
+        a, b = pts[i], pts[i + 1]
+        B = to_m(b, a)
+        L = math.hypot(*B)
+        if L < 0.5:
+            continue
+        brg = math.atan2(B[1], B[0])
+        n = max(1, int(L / 5))
+        for k in range(n):
+            t = (k + 0.5) / n
+            p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+            r = nearest(p, brg)
+            if r:
+                hit.add((r[0], r[1]))
+    for ei, sign in hit:
+        fn(ei, sign)
+    return len(hit)
+
+
+# ───────── 2. JARTIC の交通規制情報 ─────────
+stats = {'bbox': BBOX, 'tiles': len(tiles), 'tiles_with_data': got, 'nodes': len(node_xy), 'edges': len(edges)}
+st, body = get('https://www.jartic.or.jp/service/opendata/')
+html = body.decode('utf-8', 'replace')
+import re
+m = re.search(r'/d/opendata/(\d{12})/typeD_' + PREF + r'\.zip', html)
+if not m:
+    raise SystemExit('JARTIC の県のファイルが見つからない')
+jurl = 'https://www.jartic.or.jp' + m.group(0)
+stats['jartic_url'] = jurl
+st, zbody = get(jurl, timeout=180)
+zf = zipfile.ZipFile(io.BytesIO(zbody))
+name = [n for n in zf.namelist() if n.lower().endswith('.csv')][0]
+raw = zf.read(name)
+try:
+    text = raw.decode('utf-8')
+except UnicodeDecodeError:
+    text = raw.decode('cp932')
+rows = list(csv.reader(io.StringIO(text)))
+hdr, rows = rows[0], rows[1:]
+COL = {'code': 11, 'shape': 12, 'coords': 23, 'dir': 39, 't0': 42, 't1': 43, 'dow': 44,
+       'vA': 45, 'vB': 46, 'vC': 47, 'vD': 48}
+
+
+def has_digit(v, power):
+    """対象車両コードは「1」と「0」の桁で表す（1=10^0, 10=10^1 …）。その桁が1かどうか"""
+    v = (v or '').strip()
+    return len(v) > power and v[-1 - power] == '1'
+
+
+def parse_pts(s):
+    out = []
+    for q in (s or '').split(';'):
+        q = q.strip().split()
+        if len(q) >= 2:
+            out.append((float(q[0]), float(q[1])))
+    return out
+
+
+bans = [(0, 0, 0, 0)]   # (開始hhmm, 終了hhmm, 曜日コード, 種類 1=全車 2=大型)
+ban_index = {}
+ow_total = ow_hit = ban_total = ban_hit = 0
+for r in rows:
+    if len(r) < 49 or r[COL['shape']] != '2':
+        continue
+    code = r[COL['code']]
+    pts = parse_pts(r[COL['coords']])
+    if len(pts) < 2 or not (BBOX[0] <= pts[0][0] <= BBOX[2] and BBOX[1] <= pts[0][1] <= BBOX[3]):
+        continue
+    if code == '11':
+        ow_total += 1
+        # 指定・禁止方向の別コード：1=禁止（座標の順が通行を禁止する向き）、2=指定（座標の順が通れる向き）
+        if r[COL['dir']].strip() == '1':
+            pts = pts[::-1]
+
+        def set_ow(ei, sign):
+            if sign == 1: edges[ei]['f'] |= 1     # 区間の向き（a→b）にだけ通れる
+            elif sign == -1: edges[ei]['f'] |= 2  # 逆向き（b→a）にだけ通れる
+        if walk(pts, set_ow): ow_hit += 1
+    elif code == '5':
+        A, B, C = r[COL['vA']], r[COL['vB']], r[COL['vC']]
+        kind = 0
+        if has_digit(A, 0) or has_digit(A, 1):              # 車両・自動車＝全部の車
+            kind = 1
+        elif has_digit(B, 0) or has_digit(B, 2) or has_digit(C, 0) or has_digit(C, 4) or has_digit(C, 5):
+            kind = 2                                       # 大型・大型等・貨物・大貨等・大貨
+        if not kind:
+            continue
+        ban_total += 1
+        def num(s):
+            try: return int(s)
+            except ValueError: return 0
+        t0, t1 = num(r[COL['t0']]), num(r[COL['t1']])
+        if t1 == 0: t1 = 2400
+        dow = num(r[COL['dow']])
+        key = (t0, t1, dow, kind)
+        bi = ban_index.get(key)
+        if bi is None:
+            bi = len(bans); ban_index[key] = bi; bans.append(key)
+
+        def set_ban(ei, sign, bi=bi):
+            cur = edges[ei]['ban']
+            # 全車の終日の禁止を優先して残す
+            if cur == 0 or (bans[bi][3] == 1 and bans[cur][3] != 1):
+                edges[ei]['ban'] = bi
+        if walk(pts, lambda ei, s: set_ban(ei, s)): ban_hit += 1
+stats.update({'jartic_oneway_rules': ow_total, 'jartic_oneway_matched': ow_hit,
+              'jartic_ban_rules': ban_total, 'jartic_ban_matched': ban_hit, 'ban_kinds': len(bans) - 1})
+
+# ───────── 3. OpenStreetMap の高さ・重量 ─────────
+q = (f'[out:json][timeout:120];(way["highway"]["maxheight"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]});'
+     f'way["highway"]["maxweight"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]}););out geom tags;')
+osm = None
+for host in ('https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'):
+    try:
+        st, body = get(host, data=urllib.parse.urlencode({'data': q}).encode(), tries=8, timeout=180)
+        if st == 200 and body[:1] == b'{':
+            osm = json.loads(body); break
+    except Exception as ex:
+        print('Overpass', host, ex, flush=True)
+if osm is None:
+    raise SystemExit('OpenStreetMap の高さ・重量が取れなかった')
+
+
+def num_m(s):
+    m = re.match(r'\s*([0-9]+(?:\.[0-9]+)?)', s or '')
+    return float(m.group(1)) if m else None
+
+
+h_total = h_hit = w_total = w_hit = 0
+for el in osm.get('elements', []):
+    pts = [(g['lon'], g['lat']) for g in el.get('geometry', [])]
+    if len(pts) < 2:
+        continue
+    tg = el.get('tags', {})
+    h = num_m(tg.get('maxheight'))
+    w = num_m(tg.get('maxweight'))
+    if h:
+        h_total += 1
+        dm = max(1, min(255, int(h * 10)))
+        def set_h(ei, s, dm=dm):
+            if edges[ei]['h'] == 0 or dm < edges[ei]['h']: edges[ei]['h'] = dm
+        if walk(pts, set_h) or walk(pts[::-1], set_h): h_hit += 1
+    if w:
+        w_total += 1
+        t = max(1, min(255, int(w)))
+        def set_w(ei, s, t=t):
+            if edges[ei]['wt'] == 0 or t < edges[ei]['wt']: edges[ei]['wt'] = t
+        if walk(pts, set_w) or walk(pts[::-1], set_w): w_hit += 1
+stats.update({'osm_height_ways': h_total, 'osm_height_matched': h_hit,
+              'osm_weight_ways': w_total, 'osm_weight_matched': w_hit})
+
+# ───────── 書き出し ─────────
+from collections import Counter
+stats['width_km'] = {k: round(sum(e['len'] for e in edges if e['w'] == v) / 1000, 1)
+                     for k, v in list(WIDTH.items()) + [('不明', 0)]}
+stats['oneway_edges'] = sum(1 for e in edges if e['f'] & 3)
+stats['oneway_both_dirs_conflict'] = sum(1 for e in edges if (e['f'] & 3) == 3)
+stats['ban_edges'] = sum(1 for e in edges if e['ban'])
+stats['height_edges'] = sum(1 for e in edges if e['h'])
+stats['weight_edges'] = sum(1 for e in edges if e['wt'])
+
+path = os.path.join(OUT, f'michi_{PREF}.bin')
+with open(path, 'wb') as fo:
+    fo.write(b'MICHI1\0\0')
+    fo.write(struct.pack('<iiii', len(node_xy), len(edges), sum(len(e['pts']) for e in edges), len(bans)))
+    for lon, lat in node_xy:
+        fo.write(struct.pack('<ii', round(lat * 1e6), round(lon * 1e6)))
+    for t0, t1, dow, kind in bans:
+        fo.write(struct.pack('<HHBB', t0, t1, dow, kind))
+    gpos = 0
+    for e in edges:
+        f = e['f']
+        if (f & 3) == 3:
+            f &= ~3   # 両向きの一方通行が重なったら、はっきりしないので一方通行にしない
+        fo.write(struct.pack('<iiIBBBBBBHiH', e['a'], e['b'], int(round(e['len'] * 10)), e['w'], e['c'], f,
+                             e['h'], e['wt'], 0, e['ban'], gpos, len(e['pts'])))
+        gpos += len(e['pts'])
+    for e in edges:
+        for lon, lat in e['pts']:
+            fo.write(struct.pack('<ii', round(lat * 1e6), round(lon * 1e6)))
+stats['bin_bytes'] = os.path.getsize(path)
+with open(os.path.join(OUT, 'stats.json'), 'w', encoding='utf-8') as fo:
+    json.dump(stats, fo, ensure_ascii=False, indent=1)
+print(json.dumps(stats, ensure_ascii=False, indent=1))
