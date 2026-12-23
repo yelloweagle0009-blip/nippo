@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- トラック道しるべ（試作）：運行日報の画面・カメラは使わない。
+     インターネットは地図の画像（地理院タイル）・地図の部品（Leaflet）・住所検索（国土地理院）にだけ使う。
+     位置情報は、道順の出発地と走行中の見張り（ルートから外れたら声で知らせる）にだけ使い、外には送らない -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-feature android:name="android.hardware.camera" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <queries>
+        <package android:name="com.google.android.apps.maps" />
+    </queries>
+    <application>
+        <activity android:name="jp.nippo.unkou.MainActivity" tools:node="remove" />
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" tools:node="remove" />
+        <activity
+            android:name="jp.nippo.unkou.MichiActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name="jp.nippo.unkou.MichiWatch"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+    </application>
+</manifest>
