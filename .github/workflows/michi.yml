@@ -3,7 +3,7 @@ name: michi
 on:
   workflow_dispatch:
   push:
-    paths: ['michi/**', '.github/workflows/michi.yml']
+    paths: ['michi/**', '.github/workflows/michi.yml', 'android/app/src/michi/**']
 permissions:
   contents: write
 concurrency:
@@ -40,6 +40,8 @@ jobs:
           set -o pipefail
           java -cp cls CoreTest out/michi_yamanashi.bin 2>&1 | tee out/coretest.txt
           grep -q '^合格' out/coretest.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: michi-data, path: out/michi_yamanashi.bin }
       - name: 結果を michi-data ブランチに置く
         if: always()
         run: |
@@ -50,3 +52,97 @@ jobs:
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "道のデータ ${GITHUB_SHA::7} [skip ci]"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" michi-data
+  app:
+    needs: data
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: michi-data, path: android/app/src/michi/assets }
+      - name: 署名の鍵を取り出す（ほかのアプリと同じ鍵。無ければ止める）
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.nippo-key
+          key: nippo-signing-key-v1
+      - name: 鍵とアイコン
+        run: |
+          test -f ~/.nippo-key/nippo.jks || { echo "::error::署名の鍵が無い"; exit 1; }
+          echo "::add-mask::$(cat ~/.nippo-key/p)"
+          echo "NIPPO_KS=$HOME/.nippo-key/nippo.jks" >> "$GITHUB_ENV"
+          echo "NIPPO_KS_PASS=$(cat ~/.nippo-key/p)" >> "$GITHUB_ENV"
+          mkdir -p android/app/src/michi/res/mipmap-xxxhdpi
+          cp michi/icon-512.png android/app/src/michi/res/mipmap-xxxhdpi/ic_launcher.png
+          ls -la android/app/src/michi/assets
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.6.0' }
+      - name: ビルド
+        working-directory: android
+        env:
+          NIPPO_VCODE: ${{ github.run_number }}
+          NIPPO_VNAME: 0.${{ github.run_number }}
+        run: |
+          set -o pipefail
+          gradle assembleMichiRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          cp app/build/outputs/apk/michi/release/app-michi-release.apk ../michi.apk
+          ls -la ../michi.apk
+      - name: ビルドが失敗した理由
+        if: failure()
+        working-directory: android
+        run: grep -n -E "error:|What went wrong|FAILURE:|Could not|Execution failed|> Task .*FAILED|Caused by" build.log | head -60 || true
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash michi/test-app.sh
+      - name: 試験の判定
+        run: |
+          cat out/result.txt
+          python3 - <<'PY'
+          import re, sys
+          t = open('out/result.txt', encoding='utf-8', errors='replace').read()
+          ok = True
+          def chk(c, s):
+              global ok
+              print(('OK  ' if c else 'NG  ') + s); ok = ok and c
+          chk('道のデータ|読んだ' in t, '道のデータを読めた')
+          r = re.findall(r'試験\|道順\|true\|([0-9.]+)\|', t)
+          chk(len(r) >= 2, '甲府駅→河口湖駅の道順を作れた（' + ' / '.join(r) + 'km）')
+          b = re.findall(r'通れない書き込みで外した区間(\d+)', t)
+          chk(len(b) >= 2 and int(b[1]) > 0, '「通れない」を書き込むと、そのそばの区間を外した（' + ' / '.join(b) + '）')
+          chk(len(r) >= 2 and r[0] != r[1], '「通れない」を書き込むと道順が変わった')
+          w = re.search(r'試験\|見張り\|上=([^|]*)\|離れ1=([^|]*)\|離れ2=([^|]*)\|戻り=([^|\n]*)', t)
+          chk(bool(w), '見張りの試験が動いた')
+          if w:
+              chk('外れました' not in w.group(1), '道順の上では「外れました」と言わない')
+              chk('外れました' not in w.group(2), '離れて1回目ではまだ言わない')
+              chk('外れました' in w.group(3), '離れて2回続いたら「ルートから外れました」と言う')
+          sys.exit(0 if ok else 1)
+          PY
+      - name: 試験の結果を michi-data ブランチに足す
+        if: always()
+        run: |
+          git fetch -q origin michi-data && git worktree add -q pub2 origin/michi-data || { mkdir pub2; }
+          mkdir -p pub2/app && cp -f out/* pub2/app/ 2>/dev/null || true
+          cp -f android/build.log pub2/app/build.log 2>/dev/null || true
+          cd pub2
+          git checkout -q -B michi-data 2>/dev/null || true
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "道しるべの試験 ${GITHUB_SHA::7} [skip ci]" || true
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" michi-data
+      - name: リリース（試験に合格したときだけ）
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete michi --repo "${{ github.repository }}" --yes --cleanup-tag || true
+          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外した道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院・JARTIC（加工して作成）・© OpenStreetMap contributors"
