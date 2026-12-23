@@ -47,7 +47,7 @@ public class MichiActivity extends Activity implements LocationListener {
     final ExecutorService bg = Executors.newSingleThreadExecutor();
     double myLat = Double.NaN, myLon = Double.NaN;
     boolean pageReady = false;
-    Intent pending;
+    Intent pending, lastHandled;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -114,7 +114,8 @@ public class MichiActivity extends Activity implements LocationListener {
     /** 試験用：起動の指示（test_origin・test_dest・test_mark・test_go）で、画面を触らずに道順を作る */
     void handleTest() {
         Intent i = pending; pending = null;
-        if (i == null) return;
+        if (i == null || i == lastHandled) return;
+        lastHandled = i;
         String o = i.getStringExtra("test_origin"), d = i.getStringExtra("test_dest"), mk = i.getStringExtra("test_mark");
         if ("route".equals(mk) && MichiCore.route != null && MichiCore.route.line.size() > 3) {
             // 試験：今の道順の3分の1の所に「通れない」を書く
