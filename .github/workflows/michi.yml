@@ -19,7 +19,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - name: 前に取った国土地理院のタイルを使う
         uses: actions/cache/restore@v4
-        with: { path: cache, key: michi-rdcl-v1-${{ github.run_id }}, restore-keys: michi-rdcl-v1- }
+        with:
+          path: cache
+          key: michi-rdcl-v1-${{ github.run_id }}
+          restore-keys: michi-rdcl-v1-
       - name: 道のデータを作る（国土地理院・JARTIC・OpenStreetMap）
         run: |
           set -o pipefail
@@ -27,7 +30,9 @@ jobs:
       - name: 取ったタイルを残す（失敗しても残す）
         if: always()
         uses: actions/cache/save@v4
-        with: { path: cache, key: michi-rdcl-v1-${{ github.run_id }} }
+        with:
+          path: cache
+          key: michi-rdcl-v1-${{ github.run_id }}
       - name: 道順探しの試験
         run: |
           mkdir -p cls
