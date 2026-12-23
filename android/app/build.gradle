@@ -63,6 +63,16 @@ android {
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
+        // トラック道しるべ（試作）：車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外した道順を作り、Google マップに経由地で渡す。
+        // 道のデータ（国土地理院・JARTIC・OpenStreetMap から作った michi_yamanashi.bin）はアプリの中に入れる。インターネットは地図の画像（地理院タイル）と住所検索にだけ使う
+        michi {
+            dimension = 'app'
+            proguardFiles 'proguard-off.pro'   // まだ Play に出さないので縮めない
+            applicationId = 'jp.nippo.michi'
+            resValue 'string', 'app_name', 'トラック道しるべ'
+            buildConfigField 'String', 'HOME', '""'
+            buildConfigField 'String', 'UA', '""'
+        }
         // 待機アラームだけのアプリ（文字を読む部品は入れないので小さい）
         taiki {
             dimension = 'app'
@@ -98,7 +108,13 @@ android {
             signingConfig = System.getenv('NIPPO_KS') ? signingConfigs.release : signingConfigs.debug
         }
     }
-    androidResources { noCompress 'onnx', 'wasm' }
+    // 道しるべ：道順探しの部品（michi/core）は、データを作る試験（GitHub Actions）と同じものを使う
+    sourceSets {
+        michi {
+            java { srcDir '../../michi/core'; exclude 'CoreTest.java' }
+        }
+    }
+    androidResources { noCompress 'onnx', 'wasm', 'bin' }
     // 運行日報・LINE連絡は仲間うちで配るだけなので、対象の Android は今のまま（Google Play の対象の決まりの検査で止めない）
     lint { checkReleaseBuilds = false }
     compileOptions {
