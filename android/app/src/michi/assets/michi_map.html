@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  html,body{margin:0;height:100%;font-family:sans-serif;background:#eee}
+  #map{position:absolute;top:52px;bottom:0;left:0;right:0}
+  #top{position:absolute;top:0;left:0;right:0;height:52px;background:#1f3a5f;display:flex;align-items:center;gap:6px;padding:0 8px;box-sizing:border-box;z-index:1000}
+  #top input{flex:1;font-size:16px;padding:8px;border-radius:6px;border:0}
+  #top button,.btn{font-size:15px;padding:10px 12px;border-radius:8px;border:0;background:#2e7d32;color:#fff;font-weight:bold}
+  .btn.sub{background:#5f6b7a}.btn.red{background:#c62828}
+  #panel{position:absolute;left:8px;right:8px;bottom:12px;background:#fff;border-radius:12px;box-shadow:0 2px 10px #0004;padding:10px;z-index:1000;font-size:15px}
+  #panel .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  #msg{line-height:1.5}
+  #results{position:absolute;top:52px;left:0;right:0;max-height:50%;overflow:auto;background:#fff;z-index:1001;display:none}
+  #results div{padding:12px;border-bottom:1px solid #ddd;font-size:15px}
+  #sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;z-index:1002;padding:12px;display:none;box-shadow:0 -2px 10px #0004;border-radius:12px 12px 0 0}
+  #sheet button{display:block;width:100%;margin:6px 0;font-size:16px;padding:12px;border-radius:8px;border:0;background:#eef}
+  #sheet label{display:block;margin:8px 0;font-size:16px}
+  #sheet input[type=number]{width:90px;font-size:16px}
+  .legend{font-size:13px;color:#444}
+  .sw{display:inline-block;width:18px;height:6px;border-radius:3px;margin:0 3px 2px 6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<div id="top"><input id="q" placeholder="目的地の住所・地名で探す" enterkeyhint="search"><button onclick="doSearch()">探す</button><button onclick="openSettings()" style="background:#5f6b7a">車</button></div>
+<div id="results"></div>
+<div id="map"></div>
+<div id="panel">
+  <div id="msg">地図を長押しすると、目的地や「通れない」場所を書き込めます。</div>
+  <div class="row">
+    <button class="btn" id="bRoute" onclick="makeRoute()" disabled>道順を作る</button>
+    <button class="btn" id="bGo" onclick="go()" style="display:none">Google マップで出発</button>
+    <button class="btn red" id="bStop" onclick="Michi.stopWatch();say('見張りを止めました。')" style="display:none">見張りを止める</button>
+  </div>
+  <div class="legend" id="legend" style="display:none">道幅：<span class="sw" style="background:#2e7d32"></span>5.5m以上<span class="sw" style="background:#f9a825"></span>3〜5.5m<span class="sw" style="background:#9e9e9e"></span>分からない</div>
+</div>
+<div id="sheet"></div>
+<script>
+var map = L.map('map', {zoomControl: false}).setView([35.6664, 138.5684], 12);
+L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {maxZoom: 18,
+  attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>｜道：国土地理院・JARTIC・© OpenStreetMap contributors'}).addTo(map);
+var me = null, meCircle = null, dest = null, routeLayer = null, wpLayer = null, markLayer = L.layerGroup().addTo(map), lastUrl = null, follow = true;
+function say(t){ document.getElementById('msg').innerHTML = t; }
+function onLoc(lat, lon, acc){
+  if (!me){ me = L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(map); if(follow){map.setView([lat,lon],14);} }
+  else me.setLatLng([lat,lon]);
+}
+function setDest(lat, lon, name){
+  if (dest) map.removeLayer(dest);
+  dest = L.marker([lat,lon]).addTo(map).bindPopup(name || '目的地');
+  document.getElementById('bRoute').disabled = false;
+  say('目的地：' + (name || (lat.toFixed(5)+', '+lon.toFixed(5))) + '<br>「道順を作る」を押してください。');
+}
+function makeRoute(){ if(!dest) return; say('道順を作っています…'); var p = dest.getLatLng(); Michi.route(p.lat, p.lng); }
+var COL = {0:'#9e9e9e',1:'#c62828',2:'#f9a825',3:'#2e7d32',4:'#2e7d32',5:'#2e7d32'};
+function showRoute(r){ onRoute(r); }
+function onRoute(r){
+  if (routeLayer){ map.removeLayer(routeLayer); routeLayer = null; }
+  if (wpLayer){ map.removeLayer(wpLayer); wpLayer = null; }
+  if (!r.ok){ say('⚠ ' + r.msg); document.getElementById('bGo').style.display='none'; return; }
+  routeLayer = L.layerGroup();
+  r.seg.forEach(function(s){ L.polyline(s.p,{color:COL[s.w]||'#9e9e9e',weight:7,opacity:0.9}).addTo(routeLayer); });
+  routeLayer.addTo(map);
+  wpLayer = L.layerGroup();
+  r.wps.forEach(function(p,i){ L.circleMarker(p,{radius:6,color:'#1f3a5f',fillColor:'#fff',fillOpacity:1,weight:3}).bindTooltip('経由地'+(i+1)).addTo(wpLayer); });
+  wpLayer.addTo(map);
+  map.fitBounds(L.polyline(r.line).getBounds(), {padding:[30,30]});
+  var k = r.kmByWidth;
+  say('<b>' + r.km + 'km</b>（3m未満の道 ' + k[1] + 'km・3〜5.5mの道 ' + k[2] + 'km・幅が分からない道 ' + k[0] + 'km）<br>'
+    + 'Google マップには経由地 ' + r.wps.length + ' か所で渡します。' + (r.blocked ? '<br>「通れない」書き込みのそばの道 ' + r.blocked + ' 区間を外しました。' : ''));
+  document.getElementById('legend').style.display = 'block';
+  lastUrl = r.url;
+  document.getElementById('bGo').style.display = 'inline-block';
+}
+function go(){ if(!lastUrl) return; Michi.go(lastUrl); document.getElementById('bStop').style.display='inline-block'; say('Google マップでナビを始めました。ルートから外れたら声で知らせます。'); }
+function doSearch(){ var t = document.getElementById('q').value.trim(); if(!t) return; Michi.search(t); }
+function onSearch(a){
+  var box = document.getElementById('results'); box.innerHTML = '';
+  if (!a || !a.length){ box.innerHTML = '<div>見つかりませんでした</div>'; box.style.display='block'; setTimeout(function(){box.style.display='none';},2000); return; }
+  a.slice(0,15).forEach(function(x){
+    var d = document.createElement('div'); d.textContent = x.properties.title;
+    d.onclick = function(){ box.style.display='none'; var c = x.geometry.coordinates; setDest(c[1], c[0], x.properties.title); map.setView([c[1],c[0]], 15); };
+    box.appendChild(d);
+  });
+  box.style.display = 'block';
+}
+var TYPES = {block:['通れない','#c62828'], caution:['注意','#ef6c00'], memo:['メモ','#1565c0']};
+function loadMarks(){
+  markLayer.clearLayers();
+  JSON.parse(Michi.marks()).forEach(function(m,i){
+    var t = TYPES[m.type] || TYPES.memo;
+    L.circleMarker([m.lat,m.lon],{radius:9,color:'#fff',weight:2,fillColor:t[1],fillOpacity:1})
+      .bindPopup('<b>' + t[0] + '</b><br>' + (m.memo||'') + '<br><button onclick="Michi.delMark(' + i + ');loadMarks();map.closePopup()">消す</button>')
+      .addTo(markLayer);
+  });
+}
+map.on('contextmenu', function(e){
+  var lat = e.latlng.lat, lon = e.latlng.lng, s = document.getElementById('sheet');
+  s.innerHTML = '<div style="font-size:15px;margin-bottom:6px">この場所を…</div>'
+    + '<button onclick="setDest(' + lat + ',' + lon + ');closeSheet()">目的地にする</button>'
+    + '<button onclick="addMark(' + lat + ',' + lon + ',\'block\')">通れない（低い・狭い・曲がれない）</button>'
+    + '<button onclick="addMark(' + lat + ',' + lon + ',\'caution\')">注意（坂・すれ違い困難など）</button>'
+    + '<button onclick="addMark(' + lat + ',' + lon + ',\'memo\')">メモ（卸先の入口・待機場所など）</button>'
+    + '<button onclick="closeSheet()" style="background:#ddd">やめる</button>';
+  s.style.display = 'block';
+});
+function closeSheet(){ document.getElementById('sheet').style.display='none'; }
+function addMark(lat, lon, type){
+  var memo = prompt(TYPES[type][0] + '：ひとこと（空でもよい）', '') || '';
+  Michi.addMark(lat, lon, type, memo); closeSheet(); loadMarks();
+  say(TYPES[type][0] + 'を書き込みました。' + (type==='block' ? '次に道順を作るとき、この場所のそばの道を外します。' : ''));
+}
+function openSettings(){
+  var v = JSON.parse(Michi.settings()), s = document.getElementById('sheet');
+  s.innerHTML = '<div style="font-size:16px;font-weight:bold">車の大きさ</div>'
+    + '<label>高さ <input id="sh" type="number" step="0.1" value="' + v.height + '"> m</label>'
+    + '<label>幅 <input id="sw" type="number" step="0.01" value="' + v.width + '"> m</label>'
+    + '<label>総重量 <input id="sg" type="number" step="1" value="' + v.weight + '"> t</label>'
+    + '<label><input id="sl" type="checkbox" ' + (v.large?'checked':'') + '> 大型車（大型車の通行止めを避ける）</label>'
+    + '<label><input id="sm" type="checkbox" ' + (v.avoidMotorway?'checked':'') + '> 高速・有料道路を使わない</label>'
+    + '<label><input id="sn" type="checkbox" ' + (v.avoidNarrow?'checked':'') + '> 3〜5.5mの道もなるべく避ける</label>'
+    + '<button onclick="saveSettings()" style="background:#2e7d32;color:#fff">保存</button><button onclick="closeSheet()" style="background:#ddd">やめる</button>';
+  s.style.display = 'block';
+}
+function saveSettings(){
+  Michi.saveSettings(JSON.stringify({height:+sh.value, width:+sw.value, weight:+sg.value, large:sl.checked, avoidMotorway:sm.checked, avoidNarrow:sn.checked}));
+  closeSheet(); say('車の大きさを保存しました。道順を作り直してください。');
+}
+map.on('dragstart', function(){ follow = false; });
+document.getElementById('q').addEventListener('keydown', function(e){ if(e.key==='Enter') doSearch(); });
+Michi.ready();
+</script>
+</body>
+</html>
