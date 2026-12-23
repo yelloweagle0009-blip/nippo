@@ -65,10 +65,20 @@ tiles = [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 print('タイル', len(tiles), '枚', flush=True)
 
 
+CACHE = os.environ.get('MICHI_CACHE', 'cache')
+os.makedirs(os.path.join(CACHE, 'rdcl'), exist_ok=True)
+
+
 def fetch_tile(t):
     x, y = t
+    fp = os.path.join(CACHE, 'rdcl', f'{x}_{y}.geojson')
+    if os.path.exists(fp):          # 前に取ったタイル（GitHub の cache に残す）。中身が空なら道が無いタイル
+        body = open(fp, 'rb').read()
+        return t, (json.loads(body) if body else None)
     st, body = get(f'https://cyberjapandata.gsi.go.jp/xyz/experimental_rdcl/{Z}/{x}/{y}.geojson')
-    return t, (json.loads(body) if st == 200 and body else None)
+    body = body if st == 200 else b''
+    open(fp, 'wb').write(body)
+    return t, (json.loads(body) if body else None)
 
 
 feats = []
@@ -198,15 +208,24 @@ def walk(pts, fn):
 
 # ───────── 2. JARTIC の交通規制情報 ─────────
 stats = {'bbox': BBOX, 'tiles': len(tiles), 'tiles_with_data': got, 'nodes': len(node_xy), 'edges': len(edges)}
+import re, datetime
 st, body = get('https://www.jartic.or.jp/service/opendata/')
 html = body.decode('utf-8', 'replace')
-import re
-m = re.search(r'/d/opendata/(\d{12})/typeD_' + PREF + r'\.zip', html)
-if not m:
-    raise SystemExit('JARTIC の県のファイルが見つからない')
-jurl = 'https://www.jartic.or.jp' + m.group(0)
+cands = ['https://www.jartic.or.jp' + m for m in re.findall(r'/d/opendata/\d{12}/typeD_' + PREF + r'\.zip', html)]
+# ページから見つからないときは、毎月1日更新の決まった名前で今月・先月・先々月を試す
+d = datetime.date.today().replace(day=1)
+for _ in range(3):
+    cands.append(f'https://www.jartic.or.jp/d/opendata/{d:%Y%m}010000/typeD_{PREF}.zip')
+    d = (d - datetime.timedelta(days=1)).replace(day=1)
+zbody = None
+for jurl in cands:
+    st, b = get(jurl, timeout=180)
+    if st == 200 and b[:2] == b'PK':
+        zbody = b; break
+if zbody is None:
+    print('JARTIC のページの先頭:', html[:300].replace('\n', ' '))
+    raise SystemExit('JARTIC の県のファイルが取れない: ' + ' '.join(cands))
 stats['jartic_url'] = jurl
-st, zbody = get(jurl, timeout=180)
 zf = zipfile.ZipFile(io.BytesIO(zbody))
 name = [n for n in zf.namelist() if n.lower().endswith('.csv')][0]
 raw = zf.read(name)
