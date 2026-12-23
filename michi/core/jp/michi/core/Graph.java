@@ -1,0 +1,80 @@
+package jp.michi.core;
+
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** 道のデータ（build_data.py が書き出す michi_<県>.bin）を読む */
+public final class Graph {
+    public static final int W_UNKNOWN = 0, W_LT3 = 1, W_3_55 = 2, W_55_13 = 3, W_13_195 = 4, W_GE195 = 5;
+    public static final int F_ONEWAY_FWD = 1, F_ONEWAY_REV = 2, F_MOTORWAY = 4, F_TOLL = 8, F_TUNNEL = 16, F_BRIDGE = 32;
+    public static final int CAT_KOKUDO = 1, CAT_KENDO = 2, CAT_SHICHOSON = 3, CAT_KOSOKU = 4;
+
+    public final int nNodes, nEdges, nPts, nBans;
+    public final int[] nodeLat, nodeLon;          // 1e-6度
+    public final int[] eA, eB, eLen10;            // 長さは0.1m単位
+    public final byte[] eW, eCat, eFlags, eH, eWt;  // 高さは0.1m単位、重さはt
+    public final short[] eBan;
+    public final int[] eGeo; public final short[] eGeoN;
+    public final int[] ptLat, ptLon;
+    public final short[] banT0, banT1; public final byte[] banDow, banKind;
+    /** 点ごとにつながる区間（CSR形式） */
+    public final int[] adjStart, adj;
+
+    public Graph(InputStream in) throws IOException {
+        byte[] all = in.readAllBytes();
+        ByteBuffer b = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] magic = new byte[8]; b.get(magic);
+        if (magic[0] != 'M' || magic[5] != '1') throw new IOException("道のデータではない");
+        nNodes = b.getInt(); nEdges = b.getInt(); nPts = b.getInt(); nBans = b.getInt();
+        nodeLat = new int[nNodes]; nodeLon = new int[nNodes];
+        for (int i = 0; i < nNodes; i++) { nodeLat[i] = b.getInt(); nodeLon[i] = b.getInt(); }
+        banT0 = new short[nBans]; banT1 = new short[nBans]; banDow = new byte[nBans]; banKind = new byte[nBans];
+        for (int i = 0; i < nBans; i++) { banT0[i] = b.getShort(); banT1[i] = b.getShort(); banDow[i] = b.get(); banKind[i] = b.get(); }
+        eA = new int[nEdges]; eB = new int[nEdges]; eLen10 = new int[nEdges];
+        eW = new byte[nEdges]; eCat = new byte[nEdges]; eFlags = new byte[nEdges]; eH = new byte[nEdges]; eWt = new byte[nEdges];
+        eBan = new short[nEdges]; eGeo = new int[nEdges]; eGeoN = new short[nEdges];
+        for (int i = 0; i < nEdges; i++) {
+            eA[i] = b.getInt(); eB[i] = b.getInt(); eLen10[i] = b.getInt();
+            eW[i] = b.get(); eCat[i] = b.get(); eFlags[i] = b.get(); eH[i] = b.get(); eWt[i] = b.get(); b.get();
+            eBan[i] = b.getShort(); eGeo[i] = b.getInt(); eGeoN[i] = b.getShort();
+        }
+        ptLat = new int[nPts]; ptLon = new int[nPts];
+        for (int i = 0; i < nPts; i++) { ptLat[i] = b.getInt(); ptLon[i] = b.getInt(); }
+        int[] deg = new int[nNodes + 1];
+        for (int i = 0; i < nEdges; i++) { deg[eA[i]]++; deg[eB[i]]++; }
+        adjStart = new int[nNodes + 1];
+        for (int i = 0; i < nNodes; i++) adjStart[i + 1] = adjStart[i] + deg[i];
+        adj = new int[adjStart[nNodes]];
+        int[] fill = new int[nNodes];
+        for (int i = 0; i < nEdges; i++) {
+            adj[adjStart[eA[i]] + fill[eA[i]]++] = i;
+            adj[adjStart[eB[i]] + fill[eB[i]]++] = i;
+        }
+    }
+
+    public static int u(byte v) { return v & 0xff; }
+
+    /** 2点間の距離（m）。緯度経度は度 */
+    public static double meters(double lat1, double lon1, double lat2, double lon2) {
+        double R = 6371008.8, p1 = Math.toRadians(lat1), p2 = Math.toRadians(lat2);
+        double dp = p2 - p1, dl = Math.toRadians(lon2 - lon1);
+        double h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+        return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    /** いちばん近い点（遅いが、出発・目的地を決めるときに1回だけ使う） */
+    public int nearestNode(double lat, double lon, Vehicle v) {
+        int best = -1; double bd = Double.MAX_VALUE;
+        for (int e = 0; e < nEdges; e++) {
+            if (!v.allows(this, e)) continue;
+            for (int n : new int[]{eA[e], eB[e]}) {
+                double d = meters(lat, lon, nodeLat[n] / 1e6, nodeLon[n] / 1e6);
+                if (d < bd) { bd = d; best = n; }
+            }
+        }
+        return best;
+    }
+}

@@ -1,0 +1,73 @@
+package jp.michi.core;
+
+import java.util.Calendar;
+
+/** 車の大きさと、道順の好み */
+public final class Vehicle {
+    public double widthM = 2.49, heightM = 3.8, weightT = 20;
+    public boolean large = true;          // 大型（大型車の通行止めを避ける）
+    public boolean avoidMotorway = true;  // 高速・有料を使わない
+    public boolean avoidNarrow = true;    // 3m〜5.5mの道もなるべく避ける
+    /** 規制の時間を判断する日時（null なら時間に関係なく全部避ける） */
+    public Calendar when = null;
+
+    public boolean allows(Graph g, int e) {
+        int w = Graph.u(g.eW[e]);
+        if (w == Graph.W_LT3) return false;                         // 3m未満は通さない
+        int h = Graph.u(g.eH[e]);
+        if (h > 0 && h / 10.0 < heightM + 0.05) return false;        // 高さ制限
+        int wt = Graph.u(g.eWt[e]);
+        if (wt > 0 && wt < weightT) return false;                    // 重量制限
+        int f = g.eFlags[e];
+        if (avoidMotorway && (f & (Graph.F_MOTORWAY | Graph.F_TOLL)) != 0) return false;
+        int bi = g.eBan[e];
+        if (bi > 0) {
+            int kind = g.banKind[bi];
+            if ((kind == 1 || (kind == 2 && large)) && banActive(g, bi)) return false;
+        }
+        return true;
+    }
+
+    boolean banActive(Graph g, int bi) {
+        if (when == null) return true;
+        int t0 = g.banT0[bi], t1 = g.banT1[bi], dow = g.banDow[bi];
+        int now = when.get(Calendar.HOUR_OF_DAY) * 100 + when.get(Calendar.MINUTE);
+        boolean inTime = t0 <= t1 ? (now >= t0 && now < t1) : (now >= t0 || now < t1);
+        if (!inTime) return false;
+        if (dow == 0) return true;
+        int d = when.get(Calendar.DAY_OF_WEEK);
+        boolean sat = d == Calendar.SATURDAY, sun = d == Calendar.SUNDAY;
+        switch (dow) {   // 曜日コード（JARTIC 別記2 No.9）。休日は分からないので日曜と同じに扱う
+            case 1: return sat || sun;
+            case 2: return sat || sun;
+            case 3: return sun;
+            case 4: return sat;
+            case 5: return sun;
+            case 6: return sun;
+            default: return true;
+        }
+    }
+
+    /** 進んでよい向きか（一方通行） */
+    public static boolean dirOk(Graph g, int e, boolean forward) {
+        int f = g.eFlags[e];
+        if ((f & Graph.F_ONEWAY_FWD) != 0 && !forward) return false;
+        if ((f & Graph.F_ONEWAY_REV) != 0 && forward) return false;
+        return true;
+    }
+
+    /** 区間の重み（長さ×道の走りやすさ） */
+    public double cost(Graph g, int e) {
+        double len = g.eLen10[e] / 10.0, k;
+        switch (Graph.u(g.eW[e])) {
+            case Graph.W_3_55: k = avoidNarrow ? 3.0 : 1.4; break;
+            case Graph.W_55_13: k = 1.0; break;
+            case Graph.W_13_195: k = 0.85; break;
+            case Graph.W_GE195: k = 0.8; break;
+            default: k = 2.0;   // 幅が分からない道
+        }
+        int c = Graph.u(g.eCat[e]);
+        if (c == Graph.CAT_KOKUDO) k *= 0.85; else if (c == Graph.CAT_KENDO) k *= 0.92;
+        return len * k;
+    }
+}

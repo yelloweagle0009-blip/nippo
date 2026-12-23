@@ -1,0 +1,133 @@
+package jp.michi.core;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.PriorityQueue;
+
+/** 車の大きさに合わせて道順を探す（A*） */
+public final class Router {
+    public static final class Route {
+        public final List<Integer> edges = new ArrayList<>();
+        public final List<Boolean> forward = new ArrayList<>();
+        public final List<double[]> line = new ArrayList<>();   // [緯度, 経度]
+        public double meters;
+        public int from, to;
+    }
+
+    private final Graph g;
+    public Router(Graph g) { this.g = g; }
+
+    public Route route(int from, int to, Vehicle v) {
+        int n = g.nNodes;
+        double[] dist = new double[n]; Arrays.fill(dist, Double.MAX_VALUE);
+        int[] prevE = new int[n]; Arrays.fill(prevE, -1);
+        double tLat = g.nodeLat[to] / 1e6, tLon = g.nodeLon[to] / 1e6;
+        PriorityQueue<double[]> pq = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        dist[from] = 0;
+        pq.add(new double[]{h(from, tLat, tLon), from});
+        boolean[] done = new boolean[n];
+        while (!pq.isEmpty()) {
+            double[] cur = pq.poll();
+            int u = (int) cur[1];
+            if (done[u]) continue;
+            done[u] = true;
+            if (u == to) break;
+            for (int k = g.adjStart[u]; k < g.adjStart[u + 1]; k++) {
+                int e = g.adj[k];
+                boolean fwd = g.eA[e] == u;
+                int w = fwd ? g.eB[e] : g.eA[e];
+                if (done[w] || !v.allows(g, e) || !Vehicle.dirOk(g, e, fwd)) continue;
+                double nd = dist[u] + v.cost(g, e);
+                if (nd < dist[w]) {
+                    dist[w] = nd; prevE[w] = e;
+                    pq.add(new double[]{nd + h(w, tLat, tLon), w});
+                }
+            }
+        }
+        if (prevE[to] < 0 && from != to) return null;
+        Route r = new Route();
+        r.from = from; r.to = to;
+        List<Integer> es = new ArrayList<>(); List<Boolean> fw = new ArrayList<>();
+        int x = to;
+        while (x != from) {
+            int e = prevE[x];
+            boolean f = g.eB[e] == x;
+            es.add(0, e); fw.add(0, f);
+            x = f ? g.eA[e] : g.eB[e];
+        }
+        r.edges.addAll(es); r.forward.addAll(fw);
+        for (int i = 0; i < es.size(); i++) {
+            int e = es.get(i); boolean f = fw.get(i);
+            int s = g.eGeo[e], c = g.eGeoN[e];
+            for (int j = 0; j < c; j++) {
+                int p = f ? s + j : s + c - 1 - j;
+                if (j == 0 && !r.line.isEmpty()) continue;
+                r.line.add(new double[]{g.ptLat[p] / 1e6, g.ptLon[p] / 1e6});
+            }
+            r.meters += g.eLen10[e] / 10.0;
+        }
+        return r;
+    }
+
+    private double h(int node, double tLat, double tLon) {
+        // 重みの最小は 0.8×0.85 なので、それを掛けて下回らないようにする
+        return Graph.meters(g.nodeLat[node] / 1e6, g.nodeLon[node] / 1e6, tLat, tLon) * 0.68;
+    }
+
+    /** Google マップに渡す経由地を道順の形から選ぶ（最大 max 個。道の上の点） */
+    public static List<double[]> waypoints(Route r, int max) {
+        List<double[]> L = r.line;
+        List<double[]> out = new ArrayList<>();
+        if (L.size() < 3 || max <= 0) return out;
+        double tol = 30;
+        boolean[] keep;
+        while (true) {
+            keep = new boolean[L.size()];
+            dp(L, 0, L.size() - 1, tol, keep);
+            int c = 0; for (int i = 1; i < L.size() - 1; i++) if (keep[i]) c++;
+            if (c <= max) break;
+            tol *= 1.5;
+        }
+        for (int i = 1; i < L.size() - 1; i++) if (keep[i]) out.add(L.get(i));
+        return out;
+    }
+
+    private static void dp(List<double[]> L, int a, int b, double tol, boolean[] keep) {
+        if (b <= a + 1) return;
+        double[] A = L.get(a), B = L.get(b);
+        double best = -1; int bi = -1;
+        for (int i = a + 1; i < b; i++) {
+            double d = segDist(L.get(i), A, B);
+            if (d > best) { best = d; bi = i; }
+        }
+        if (best > tol) { keep[bi] = true; dp(L, a, bi, tol, keep); dp(L, bi, b, tol, keep); }
+    }
+
+    private static double segDist(double[] p, double[] a, double[] b) {
+        double k = 111320 * Math.cos(Math.toRadians(p[0]));
+        double ax = (a[1] - p[1]) * k, ay = (a[0] - p[0]) * 110540, bx = (b[1] - p[1]) * k, by = (b[0] - p[0]) * 110540;
+        double vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+        double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+        return Math.hypot(ax + t * vx, ay + t * vy);
+    }
+
+    /** Google マップでナビを始める URL（Google Maps URLs, api=1） */
+    public static String googleUrl(double oLat, double oLon, double dLat, double dLon, List<double[]> wps, boolean origin) {
+        StringBuilder sb = new StringBuilder("https://www.google.com/maps/dir/?api=1");
+        if (origin) sb.append("&origin=").append(f(oLat)).append("%2C").append(f(oLon));
+        sb.append("&destination=").append(f(dLat)).append("%2C").append(f(dLon));
+        if (!wps.isEmpty()) {
+            sb.append("&waypoints=");
+            for (int i = 0; i < wps.size(); i++) {
+                if (i > 0) sb.append("%7C");
+                sb.append(f(wps.get(i)[0])).append("%2C").append(f(wps.get(i)[1]));
+            }
+        }
+        sb.append("&travelmode=driving&dir_action=navigate");
+        return sb.toString();
+    }
+
+    private static String f(double v) { return String.format(Locale.ROOT, "%.6f", v); }
+}
