@@ -117,11 +117,15 @@ jobs:
               global ok
               print(('OK  ' if c else 'NG  ') + s); ok = ok and c
           chk('道のデータ|読んだ' in t, '道のデータを読めた')
-          r = re.findall(r'試験\|道順\|true\|([0-9.]+)\|', t)
-          chk(len(r) >= 2, '甲府駅→河口湖駅の道順を作れた（' + ' / '.join(r) + 'km）')
-          b = re.findall(r'通れない書き込みで外した区間(\d+)', t)
-          chk(len(b) >= 2 and int(b[1]) > 0, '「通れない」を書き込むと、そのそばの区間を外した（' + ' / '.join(b) + '）')
-          chk(len(r) >= 2 and r[0] != r[1], '「通れない」を書き込むと道順が変わった')
+          t1 = open('out/log1.txt', encoding='utf-8', errors='replace').read()
+          t2 = open('out/log2.txt', encoding='utf-8', errors='replace').read()
+          r1 = re.findall(r'試験\|道順\|true\|([0-9.]+)\|', t1)
+          r2 = re.findall(r'試験\|道順\|true\|([0-9.]+)\|', t2)
+          chk(bool(r1) and bool(r2), '甲府駅→河口湖駅の道順を作れた（書き込み前 ' + ' / '.join(r1) + 'km、後 ' + ' / '.join(r2) + 'km）')
+          b1 = re.findall(r'通れない書き込みで外した区間(\d+)', t1)
+          b2 = re.findall(r'通れない書き込みで外した区間(\d+)', t2)
+          chk(bool(b1) and bool(b2) and int(b1[0]) == 0 and int(b2[-1]) > 0, '「通れない」を書き込むと、そのそばの区間を外した（前 ' + ' / '.join(b1) + '、後 ' + ' / '.join(b2) + '）')
+          chk(bool(r1) and bool(r2) and r1[0] != r2[-1], '「通れない」を書き込むと道順が変わった')
           w = re.search(r'試験\|見張り\|上=([^|]*)\|離れ1=([^|]*)\|離れ2=([^|]*)\|戻り=([^|\n]*)', t)
           chk(bool(w), '見張りの試験が動いた')
           if w:
