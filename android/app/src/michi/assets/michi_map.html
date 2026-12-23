@@ -46,7 +46,7 @@ L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {maxZoo
 var me = null, meCircle = null, dest = null, routeLayer = null, wpLayer = null, markLayer = L.layerGroup().addTo(map), lastUrl = null, follow = true;
 function say(t){ document.getElementById('msg').innerHTML = t; }
 function onLoc(lat, lon, acc){
-  if (!me){ me = L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(map); if(follow){map.setView([lat,lon],14);} }
+  if (!me){ me = L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#1565c0',fillOpacity:1}).addTo(map); if(follow && !routeLayer){map.setView([lat,lon],14);} }
   else me.setLatLng([lat,lon]);
 }
 function setDest(lat, lon, name){
@@ -68,7 +68,8 @@ function onRoute(r){
   wpLayer = L.layerGroup();
   r.wps.forEach(function(p,i){ L.circleMarker(p,{radius:6,color:'#1f3a5f',fillColor:'#fff',fillOpacity:1,weight:3}).bindTooltip('経由地'+(i+1)).addTo(wpLayer); });
   wpLayer.addTo(map);
-  map.fitBounds(L.polyline(r.line).getBounds(), {padding:[30,30]});
+  follow = false;
+  map.fitBounds(L.polyline(r.line).getBounds(), {paddingTopLeft:[20,20], paddingBottomRight:[20,190]});
   var k = r.kmByWidth;
   say('<b>' + r.km + 'km</b>（3m未満の道 ' + k[1] + 'km・3〜5.5mの道 ' + k[2] + 'km・幅が分からない道 ' + k[0] + 'km）<br>'
     + 'Google マップには経由地 ' + r.wps.length + ' か所で渡します。' + (r.blocked ? '<br>「通れない」書き込みのそばの道 ' + r.blocked + ' 区間を外しました。' : ''));
