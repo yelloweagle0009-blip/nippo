@@ -17,12 +17,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - name: 前に取った国土地理院のタイルを使う
+        uses: actions/cache/restore@v4
+        with: { path: cache, key: michi-rdcl-v1-${{ github.run_id }}, restore-keys: michi-rdcl-v1- }
       - name: 道のデータを作る（国土地理院・JARTIC・OpenStreetMap）
-        run: python3 michi/tools/build_data.py out 2>&1 | tee out-build.log
+        run: |
+          set -o pipefail
+          python3 michi/tools/build_data.py out 2>&1 | tee out-build.log
+      - name: 取ったタイルを残す（失敗しても残す）
+        if: always()
+        uses: actions/cache/save@v4
+        with: { path: cache, key: michi-rdcl-v1-${{ github.run_id }} }
       - name: 道順探しの試験
         run: |
           mkdir -p cls
           javac -encoding UTF-8 -d cls michi/core/jp/michi/core/*.java michi/core/CoreTest.java
+          set -o pipefail
           java -cp cls CoreTest out/michi_yamanashi.bin 2>&1 | tee out/coretest.txt
           grep -q '^合格' out/coretest.txt
       - name: 結果を michi-data ブランチに置く
