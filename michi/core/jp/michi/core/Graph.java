@@ -77,4 +77,36 @@ public final class Graph {
         }
         return best;
     }
+
+    /** (lat,lon) から r メートル以内を通る区間 */
+    public java.util.List<Integer> edgesNear(double lat, double lon, double r) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        for (int e = 0; e < nEdges; e++) if (distToEdge(e, lat, lon) <= r) out.add(e);
+        return out;
+    }
+
+    /** (lat,lon) と区間 e の線のいちばん近い距離（m） */
+    public double distToEdge(int e, double lat, double lon) {
+        double k = 111320 * Math.cos(Math.toRadians(lat)), best = Double.MAX_VALUE;
+        int s = eGeo[e], c = eGeoN[e];
+        for (int j = 0; j + 1 < c; j++) {
+            double ax = (ptLon[s + j] / 1e6 - lon) * k, ay = (ptLat[s + j] / 1e6 - lat) * 110540;
+            double bx = (ptLon[s + j + 1] / 1e6 - lon) * k, by = (ptLat[s + j + 1] / 1e6 - lat) * 110540;
+            if (Math.abs(ax) > 2000 && Math.abs(bx) > 2000) return Double.MAX_VALUE;
+            double vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+            double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+            best = Math.min(best, Math.hypot(ax + t * vx, ay + t * vy));
+        }
+        return best;
+    }
+
+    /** (lat,lon) にいちばん近い区間（r メートル以内。無ければ -1） */
+    public int nearestEdge(double lat, double lon, double r) {
+        int best = -1; double bd = r;
+        for (int e = 0; e < nEdges; e++) {
+            double d = distToEdge(e, lat, lon);
+            if (d <= bd) { bd = d; best = e; }
+        }
+        return best;
+    }
 }

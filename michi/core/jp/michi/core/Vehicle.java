@@ -10,8 +10,11 @@ public final class Vehicle {
     public boolean avoidNarrow = true;    // 3m〜5.5mの道もなるべく避ける
     /** 規制の時間を判断する日時（null なら時間に関係なく全部避ける） */
     public Calendar when = null;
+    /** 自分で「通れない」と書き込んだ地点のそばの区間（Graph.edgesNear で作る） */
+    public java.util.Set<Integer> blocked = new java.util.HashSet<>();
 
     public boolean allows(Graph g, int e) {
+        if (blocked.contains(e)) return false;
         int w = Graph.u(g.eW[e]);
         if (w == Graph.W_LT3) return false;                         // 3m未満は通さない
         int h = Graph.u(g.eH[e]);
