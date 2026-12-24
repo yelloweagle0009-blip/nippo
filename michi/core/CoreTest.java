@@ -92,6 +92,51 @@ public class CoreTest {
                 if (!Vehicle.dirOk(g, rt.edges.get(k), rt.forward.get(k))) { ok(false, "一方通行の逆走 区間" + rt.edges.get(k)); break; }
         }
         ok(tested > 0, "一方通行の区間を逆向きに頼む試験を " + tested + " 件した");
+
+        // 回り道：12/24、南アルプス市の県道（幅19.5m以上）の34mの区間に、交差点の右左折レーンの一方通行が乗ってしまい、
+        // 東へ行けずに北へ1km回り道した。まっすぐ300mの所が450m以内で行けること
+        {
+            int s = g.nearestNode(35.63668, 138.49888, truck), t = g.nearestNode(35.63676, 138.50225, truck);
+            Router.Route rt = r.route(s, t, truck);
+            ok(rt != null && rt.meters < 450, String.format(Locale.ROOT, "幹線道路の短い区間で回り道しない（まっすぐ約300mの所が %.0fm）", rt == null ? -1 : rt.meters));
+            int wide = 0;
+            for (int e = 0; e < g.nEdges; e++) if ((g.eFlags[e] & 3) != 0 && Graph.u(g.eW[e]) >= Graph.W_13_195) wide++;
+            System.out.println("  幅13m以上で一方通行の区間：" + wide);
+        }
+
+        // 候補：南アルプス市役所 → 富士河口湖町勝山の南部。2本以上で、重なりが6割未満。精進湖線を通る候補と、通らない候補がある
+        {
+            int s = g.nearestNode(35.60840, 138.46500, truck), t = g.nearestNode(35.47860, 138.73030, truck);
+            long t0 = System.nanoTime();
+            List<Router.Route> cs = r.alternatives(s, t, truck, 3);
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            ok(cs.size() >= 2, "道順の候補が2本以上（" + cs.size() + "本、" + ms + "ms）");
+            boolean viaShoji = false, notShoji = false;
+            for (int k = 0; k < cs.size(); k++) {
+                Router.Route rk = cs.get(k);
+                double near = 1e9;
+                for (double[] p : rk.line) near = Math.min(near, Graph.meters(p[0], p[1], 35.53524, 138.598192));
+                if (near < 200) viaShoji = true; else notShoji = true;
+                for (int j = 0; j < k; j++) ok(r.shared(cs.get(j), rk) < 0.6 * rk.meters, "候補" + (j + 1) + "と候補" + (k + 1) + "の重なりが6割未満");
+                System.out.printf(Locale.ROOT, "  候補%d %.1fkm（精進湖線の点まで %.0fm）%n", k + 1, rk.meters / 1000, near);
+            }
+            ok(viaShoji && notShoji, "精進湖線を通る候補と通らない候補の両方がある");
+            // この道を通らない：精進湖線の点から同じ国道を前後3kmずつ外すと、精進湖線を通らない
+            int e0 = g.nearestEdge(35.53524, 138.598192, 40);
+            java.util.Set<Integer> chain = g.roadChain(e0, 3000);
+            double len = 0; for (int e : chain) len += g.eLen10[e] / 10.0;
+            ok(len > 3000, String.format(Locale.ROOT, "「この道を通らない」で同じ道を %.1fkm 外せる（%d区間）", len / 1000, chain.size()));
+            Vehicle tv = new Vehicle(); tv.blocked.addAll(chain);
+            Router.Route ra = r.route(s, t, tv);
+            double near = 1e9;
+            if (ra != null) for (double[] p : ra.line) near = Math.min(near, Graph.meters(p[0], p[1], 35.53524, 138.598192));
+            ok(ra != null && near > 1000, String.format(Locale.ROOT, "精進湖線を外すと、別の道を通る（%.1fkm、精進湖線の点まで %.0fm）", ra == null ? -1 : ra.meters / 1000, near));
+            // 経由地：御坂みちの入口を通る
+            Router.Route rv = r.routeVia(new int[]{s, g.nearestNode(35.61614, 138.69351, truck), t}, truck);
+            double nv = 1e9;
+            if (rv != null) for (double[] p : rv.line) nv = Math.min(nv, Graph.meters(p[0], p[1], 35.61614, 138.69351));
+            ok(rv != null && nv < 100, String.format(Locale.ROOT, "経由地（御坂みちの入口）を通る（%.1fkm、経由地まで %.0fm）", rv == null ? -1 : rv.meters / 1000, nv));
+        }
         System.out.println(ng == 0 ? "合格" : "不合格 " + ng + " 件");
         System.exit(ng == 0 ? 0 : 1);
     }
