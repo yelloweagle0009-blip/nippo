@@ -186,11 +186,12 @@ def nearest(pt, bearing=None, maxd=10.0):
 
 def walk(pts, fn, need=0.5, any_hit=False):
     """規制の線をおよそ5m置きにたどって、重なる区間に fn(区間, 向き) をする。触れた区間の数を返す。
-    区間の長さの need 以上（または60m以上）が規制の線と重なったときだけ当てる。
+    区間の長さの need 以上（または60m以上、または規制の線の7割以上）が規制の線と重なったときだけ当てる。
     交差点のそばの短い右左折レーンの一方通行が、隣の幹線道路の短い区間に乗ってしまうのを防ぐため
     （例：12/24 南アルプス市の県道で、東行きが通れない扱いになり、北へ1km回り道した）。
     any_hit=True のときは1点でも触れたら当てる（高さ制限：低い所が区間の一部でも通れないため）"""
     cover = {}
+    total = 0.0
     for i in range(len(pts) - 1):
         a, b = pts[i], pts[i + 1]
         B = to_m(b, a)
@@ -198,6 +199,7 @@ def walk(pts, fn, need=0.5, any_hit=False):
         if L < 0.5:
             continue
         brg = math.atan2(B[1], B[0])
+        total += L
         n = max(1, int(L / 5))
         for k in range(n):
             t = (k + 0.5) / n
@@ -207,7 +209,8 @@ def walk(pts, fn, need=0.5, any_hit=False):
                 cover[(r[0], r[1])] = cover.get((r[0], r[1]), 0.0) + L / n
     hit = 0
     for (ei, sign), m in cover.items():
-        if any_hit or m >= 60 or m >= need * edges[ei]['len']:
+        # 規制の線のほとんど（7割以上）が1つの区間の上にあるときも当てる（長い区間の一部だけの一方通行を落とさない）
+        if any_hit or m >= 60 or m >= need * edges[ei]['len'] or m >= 0.7 * total:
             fn(ei, sign); hit += 1
         else:
             walk.skipped += 1
