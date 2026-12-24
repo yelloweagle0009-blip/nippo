@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- トラック道しるべ（試作）：運行日報の画面・カメラは使わない。
-     インターネットは地図の画像（地理院タイル）・地図の部品（Leaflet）・住所検索（国土地理院）にだけ使う。
+     インターネットは地図の画像（地理院タイル）・地図の部品（Leaflet）・場所の検索（国土地理院・OpenStreetMap・Google マップのリンク）・候補の地名（国土地理院）にだけ使う。
      位置情報は、道順の出発地と走行中の見張り（ルートから外れたら声で知らせる）にだけ使い、外には送らない -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -26,6 +26,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Google マップで場所を開いて「共有」→ トラック道しるべ で、その場所を目的地にする -->
+            <intent-filter android:label="道しるべの目的地にする">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
         <service
