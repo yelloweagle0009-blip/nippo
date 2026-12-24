@@ -4,7 +4,11 @@
 #  2) 甲府駅 → 河口湖駅 の道順を作れるか（距離・道幅別の距離・経由地の数・Google マップの URL）
 #  3) 「通れない」を道順の上に書き込むと、道順が変わるか（その場所を避ける）
 #  4) 見張り：道順の上では黙り、道順から外れた位置が2回続くと「ルートから外れました」と言うか
-#  5) 地図の画面が出るか（画面の写真）
+#  5) 道順の候補が2本以上出て、重ならないか（精進湖線を通る候補と通らない候補）
+#  6) 「この道を通らない」を書くと、その道を通らなくなるか
+#  7) 経由地を通るか　8) 「いつもの道」に保存して、もう一度使えるか
+#  9) 名前で探せるか（国土地理院・OpenStreetMap）　10)〜11) Google マップの「共有」で目的地にできるか
+#  画面の写真も残す
 set -x
 P=jp.nippo.michi
 mkdir -p out
@@ -42,3 +46,53 @@ adb logcat -d -s michi > out/log3.txt
 shot watch
 cat out/log1.txt out/log2.txt out/log3.txt | grep -E "道のデータ|試験|見張り|道順" > out/result.txt
 cat out/result.txt
+
+# 5) 道順の候補（南アルプス市役所 → 富士河口湖町勝山の南部）。精進湖線（国道358号）の上の点にどれだけ近いかも出す
+adb logcat -c
+adb shell am start $A --ez test_clear_marks true --es test_origin 35.60840,138.46500 --es test_dest 35.47860,138.73030 --es test_near 35.53524,138.598192
+logwait "試験|近く|" 180
+sleep 6; shot cands
+adb logcat -d -s michi > out/log5.txt
+
+# 6) 「この道を通らない」を精進湖線の上に書いて作り直す
+adb logcat -c
+adb shell am start $A --es test_avoid 35.53524,138.598192 --es test_origin 35.60840,138.46500 --es test_dest 35.47860,138.73030 --es test_near 35.53524,138.598192
+logwait "試験|近く|" 180
+sleep 6; shot avoid
+adb logcat -d -s michi > out/log6.txt
+
+# 7) 経由地（御坂みちの入口）を通る道順。8) それを「いつもの道」に保存して、もう一度使う
+adb logcat -c
+adb shell am start $A --ez test_clear_marks true --es test_origin 35.60840,138.46500 --es test_dest 35.47860,138.73030 --es test_vias 35.61614,138.69351 --es test_near 35.61614,138.69351 --es test_saveroute 試験の道
+logwait "保存|routes|" 180
+sleep 4; shot via
+adb logcat -d -s michi > out/log7.txt
+adb logcat -c
+adb shell am start $A --ez test_useroute true
+logwait "道順|作った|" 180
+sleep 6; shot useroute
+adb logcat -d -s michi > out/log8.txt
+
+# 9) 名前で探す（住所・地名＝国土地理院、会社・お店＝OpenStreetMap）
+adb logcat -c
+adb shell am start $A --es test_search 山梨県庁
+logwait "検索|結果|" 60
+sleep 3; shot search
+adb logcat -c
+adb shell am start $A --es test_search 富士急ハイランド
+logwait "検索の表示|" 60
+sleep 3; shot search2
+adb logcat -d -s michi > out/log9.txt
+
+# 10) Google マップの「共有」（短いリンク）と 11) 長いリンク で目的地にする
+adb logcat -c
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '甲府駅 https://maps.app.goo.gl/C6x8zhCNcnUqRd9D7' -n $P/jp.nippo.unkou.MichiActivity"
+logwait "画面|目的地|" 60
+sleep 3; shot share
+adb logcat -d -s michi > out/log10.txt
+adb logcat -c
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.google.com/maps/place/%E7%94%B2%E5%BA%9C%E9%A7%85/@35.666674,138.5665961,665m/data=!3m1!1e3!4m6!3m5!1s0x601bf9cdf7dd9361:0x4a1243024b4cb07a!8m2!3d35.666674!4d138.5687848' -n $P/jp.nippo.unkou.MichiActivity"
+logwait "画面|目的地|" 60
+adb logcat -d -s michi > out/log11.txt
+cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存" >> out/result.txt
+tail -80 out/result.txt
