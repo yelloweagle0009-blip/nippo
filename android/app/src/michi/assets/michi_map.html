@@ -176,7 +176,7 @@ function showSaved(filter){
 }
 // 新しい目的地を選んだら、前の経由地は使わない（いつもの道を使うときだけ経由地を持ってくる）
 function pick(lat, lon, name){ $('results').style.display = 'none'; $('q').blur(); if (vias.length){ vias = []; drawVias(); } setDest(lat, lon, name, true); }
-function shared(lat, lon, name){ if (vias.length){ vias = []; drawVias(); } setDest(lat, lon, name, true); }
+function shared(lat, lon, name){ $('results').style.display = 'none'; $('q').blur(); if (vias.length){ vias = []; drawVias(); } setDest(lat, lon, name, true); }
 function useRoute(x){
   $('results').style.display = 'none'; $('q').blur();
   vias = x.vias.slice(); drawVias();
@@ -198,7 +198,10 @@ function onSearch(a){
     box.appendChild(n); box.style.display = 'block'; return;
   }
   if (a.length === 1 && a[0].src === 'google'){ pick(a[0].lat, a[0].lon, a[0].title); return; }
+  // 道のデータがある山梨県のまわりを先に並べる
+  function inside(x){ return x.lat > 35.1 && x.lat < 36.0 && x.lon > 138.1 && x.lon < 139.2 ? 0 : 1; }
   var g = a.filter(function(x){ return x.src === 'osm'; }), s = a.filter(function(x){ return x.src === 'gsi'; });
+  g.sort(function(p, q){ return inside(p) - inside(q); }); s.sort(function(p, q){ return inside(p) - inside(q); });
   if (g.length){ head(box, '会社・お店・施設（OpenStreetMap）'); g.forEach(function(x){ item(box, x.title, x.sub.replace('（OpenStreetMap）',''), function(){ pick(x.lat, x.lon, x.title); }); }); }
   if (s.length){ head(box, '住所・地名（国土地理院）'); s.forEach(function(x){ item(box, x.title, '', function(){ pick(x.lat, x.lon, x.title); }); }); }
   box.style.display = 'block';
