@@ -132,6 +132,37 @@ jobs:
               chk('外れました' not in w.group(1), '道順の上では「外れました」と言わない')
               chk('外れました' not in w.group(2), '離れて1回目ではまだ言わない')
               chk('外れました' in w.group(3), '離れて2回続いたら「ルートから外れました」と言う')
+          def rd(n):
+              try: return open('out/' + n, encoding='utf-8', errors='replace').read()
+              except Exception: return ''
+          t5, t6, t7, t8, t9, t10, t11 = (rd('log%d.txt' % k) for k in range(5, 12))
+          n5 = re.findall(r'候補(\d+)本', t5)
+          near5 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t5)]
+          chk(bool(n5) and int(n5[-1]) >= 2, '道順の候補が2本以上出た（' + ' / '.join(n5) + '本）')
+          chk(any(x < 200 for x in near5) and any(x > 1000 for x in near5), '精進湖線を通る候補と通らない候補がある（精進湖線の点までの距離 ' + str(near5) + 'm）')
+          lab5 = re.findall(r'候補\|\d+\|[0-9.]+km\|[^|]*\|[^|]*\|([^\n]*)', t5)
+          chk(len(lab5) >= 2 and all(l.strip() for l in lab5), '候補ごとに「どこを通るか」の地名が付いた（' + ' / '.join(lab5) + '）')
+          av = re.findall(r'試験\|通らない道\|(\d+)区間', t6)
+          near6 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t6)]
+          chk(bool(av) and int(av[0]) > 5, '「この道を通らない」で外す道の線が出た（' + ' / '.join(av) + '区間）')
+          chk(bool(near6) and all(x > 200 for x in near6), '「この道を通らない」を書くと、どの候補も精進湖線を通らない（' + str(near6) + 'm）')
+          near7 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t7)]
+          chk('自分の経由地1' in t7 and bool(near7) and near7[0] < 100, '経由地を通る道順になった（経由地まで ' + str(near7) + 'm）')
+          chk('保存|routes|' in t7, '「いつもの道」に保存できた')
+          v8 = re.findall(r'道順\|作った\|([0-9.]+)km.*自分の経由地(\d+)', t8)
+          chk(bool(v8) and int(v8[-1][1]) >= 1, '保存した「いつもの道」を使うと、その経由地を通る道順を作った（' + str(v8) + '）')
+          s9 = re.findall(r'検索\|結果\|国土地理院(\d+)\|OpenStreetMap(\d+)', t9)
+          chk(len(s9) >= 2 and int(s9[0][0]) + int(s9[0][1]) >= 1, '「山梨県庁」で探せた（' + str(s9[:1]) + '）')
+          chk(len(s9) >= 2 and int(s9[1][1]) >= 1, '会社・施設の名前（富士急ハイランド）が OpenStreetMap で見つかった（' + str(s9[1:2]) + '）')
+          def near_kofu(t):
+              m = re.search(r'Google\|取れた\|([0-9.]+)\|([0-9.]+)\|([^\n]*)', t)
+              if not m: return None
+              la, lo = float(m.group(1)), float(m.group(2))
+              d = ((la - 35.6667) * 110540) ** 2 + ((lo - 138.5688) * 90600) ** 2
+              return (round(d ** 0.5), m.group(3))
+          g10, g11 = near_kofu(t10), near_kofu(t11)
+          chk(g10 is not None and g10[0] < 400 and '画面|目的地|' in t10, 'Google マップの短いリンクの「共有」で、甲府駅が目的地になった（' + str(g10) + '）')
+          chk(g11 is not None and g11[0] < 400 and '甲府駅' in g11[1], 'Google マップの長いリンクの「共有」で、名前つきで目的地になった（' + str(g11) + '）')
           sys.exit(0 if ok else 1)
           PY
       - name: 試験の結果を michi-data ブランチに足す
