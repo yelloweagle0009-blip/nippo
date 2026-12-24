@@ -184,9 +184,13 @@ def nearest(pt, bearing=None, maxd=10.0):
     return best
 
 
-def walk(pts, fn):
-    """規制の線をおよそ5m置きにたどって、重なる区間に fn(区間, 向き) をする。触れた区間の数を返す"""
-    hit = set()
+def walk(pts, fn, need=0.5, any_hit=False):
+    """規制の線をおよそ5m置きにたどって、重なる区間に fn(区間, 向き) をする。触れた区間の数を返す。
+    区間の長さの need 以上（または60m以上）が規制の線と重なったときだけ当てる。
+    交差点のそばの短い右左折レーンの一方通行が、隣の幹線道路の短い区間に乗ってしまうのを防ぐため
+    （例：12/24 南アルプス市の県道で、東行きが通れない扱いになり、北へ1km回り道した）。
+    any_hit=True のときは1点でも触れたら当てる（高さ制限：低い所が区間の一部でも通れないため）"""
+    cover = {}
     for i in range(len(pts) - 1):
         a, b = pts[i], pts[i + 1]
         B = to_m(b, a)
@@ -200,10 +204,17 @@ def walk(pts, fn):
             p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
             r = nearest(p, brg)
             if r:
-                hit.add((r[0], r[1]))
-    for ei, sign in hit:
-        fn(ei, sign)
-    return len(hit)
+                cover[(r[0], r[1])] = cover.get((r[0], r[1]), 0.0) + L / n
+    hit = 0
+    for (ei, sign), m in cover.items():
+        if any_hit or m >= 60 or m >= need * edges[ei]['len']:
+            fn(ei, sign); hit += 1
+        else:
+            walk.skipped += 1
+    return hit
+
+
+walk.skipped = 0
 
 
 # ───────── 2. JARTIC の交通規制情報 ─────────
@@ -301,6 +312,7 @@ for r in rows:
             if cur == 0 or (bans[bi][3] == 1 and bans[cur][3] != 1):
                 edges[ei]['ban'] = bi
         if walk(pts, lambda ei, s: set_ban(ei, s)): ban_hit += 1
+stats['partial_overlap_skipped'] = walk.skipped
 stats.update({'jartic_oneway_rules': ow_total, 'jartic_oneway_matched': ow_hit,
               'jartic_ban_rules': ban_total, 'jartic_ban_matched': ban_hit, 'ban_kinds': len(bans) - 1})
 
@@ -337,13 +349,13 @@ for el in osm.get('elements', []):
         dm = max(1, min(255, int(h * 10)))
         def set_h(ei, s, dm=dm):
             if edges[ei]['h'] == 0 or dm < edges[ei]['h']: edges[ei]['h'] = dm
-        if walk(pts, set_h) or walk(pts[::-1], set_h): h_hit += 1
+        if walk(pts, set_h, any_hit=True) or walk(pts[::-1], set_h, any_hit=True): h_hit += 1
     if w:
         w_total += 1
         t = max(1, min(255, int(w)))
         def set_w(ei, s, t=t):
             if edges[ei]['wt'] == 0 or t < edges[ei]['wt']: edges[ei]['wt'] = t
-        if walk(pts, set_w) or walk(pts[::-1], set_w): w_hit += 1
+        if walk(pts, set_w, any_hit=True) or walk(pts[::-1], set_w, any_hit=True): w_hit += 1
 stats.update({'osm_height_ways': h_total, 'osm_height_matched': h_hit,
               'osm_weight_ways': w_total, 'osm_weight_matched': w_hit})
 
@@ -352,6 +364,7 @@ from collections import Counter
 stats['width_km'] = {k: round(sum(e['len'] for e in edges if e['w'] == v) / 1000, 1)
                      for k, v in list(WIDTH.items()) + [('不明', 0)]}
 stats['oneway_edges'] = sum(1 for e in edges if e['f'] & 3)
+stats['oneway_edges_wide'] = sum(1 for e in edges if e['f'] & 3 and e['w'] >= 4)
 stats['oneway_both_dirs_conflict'] = sum(1 for e in edges if (e['f'] & 3) == 3)
 stats['ban_edges'] = sum(1 for e in edges if e['ban'])
 stats['height_edges'] = sum(1 for e in edges if e['h'])
