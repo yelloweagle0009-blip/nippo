@@ -78,9 +78,8 @@ adb logcat -c
 adb shell am start $A --es test_search 山梨県庁
 logwait "検索|結果|" 60
 sleep 3; shot search
-adb logcat -c
 adb shell am start $A --es test_search 富士急ハイランド
-logwait "検索の表示|" 60
+for k in $(seq 1 60); do [ "$(adb logcat -d -s michi | grep -c '検索|結果|')" -ge 2 ] && break; sleep 1; done
 sleep 3; shot search2
 adb logcat -d -s michi > out/log9.txt
 
