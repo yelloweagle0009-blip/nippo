@@ -87,7 +87,7 @@ public class MichiActivity extends Activity implements LocationListener {
         bg.execute(() -> {
             JSONObject g = MichiCore.fromGoogle(text);
             if (g == null) { js("say('⚠ 共有された文から場所が分かりませんでした。Google マップで場所を開いてから［共有］を押してください。')"); return; }
-            js("setDest(" + g.optDouble("lat") + "," + g.optDouble("lon") + "," + q(g.optString("name")) + ",true)");
+            js("shared(" + g.optDouble("lat") + "," + g.optDouble("lon") + "," + q(g.optString("name")) + ")");
         });
         return true;
     }
