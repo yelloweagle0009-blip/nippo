@@ -109,4 +109,46 @@ public final class Graph {
         }
         return best;
     }
+
+    /** 区間 e の、点 node の側から外へ向かう向き（ラジアン。東=0、北=π/2） */
+    public double bearingFrom(int e, int node) {
+        int st = eGeo[e], n = eGeoN[e];
+        int p0, p1;
+        if (eA[e] == node) { p0 = st; p1 = st + Math.min(n - 1, 2); }
+        else { p0 = st + n - 1; p1 = st + Math.max(0, n - 3); }
+        double k = Math.cos(Math.toRadians(ptLat[p0] / 1e6));
+        return Math.atan2(ptLat[p1] - ptLat[p0], (ptLon[p1] - ptLon[p0]) * k);
+    }
+
+    /**
+     * 「この道を通らない」用：区間 e から、同じ種類の道（国道・県道は同じ種類、それ以外は同じ道幅）を
+     * まっすぐ（曲がりが45度以内）たどれるだけ、両側にそれぞれ maxEach メートルまで集める
+     */
+    public java.util.Set<Integer> roadChain(int e0, double maxEach) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        out.add(e0);
+        int cat0 = u(eCat[e0]), w0 = u(eW[e0]);
+        boolean byCat = cat0 == CAT_KOKUDO || cat0 == CAT_KENDO;
+        for (int side = 0; side < 2; side++) {
+            int prev = e0, node = side == 0 ? eA[e0] : eB[e0];
+            double acc = 0;
+            while (acc < maxEach) {
+                double in = bearingFrom(prev, node) + Math.PI;   // 来た向き
+                int best = -1; double bestTurn = Math.toRadians(45);
+                for (int k = adjStart[node]; k < adjStart[node + 1]; k++) {
+                    int e = adj[k];
+                    if (e == prev || out.contains(e)) continue;
+                    if (byCat ? u(eCat[e]) != cat0 : u(eW[e]) != w0) continue;
+                    double d = Math.abs(((bearingFrom(e, node) - in) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+                    if (d < bestTurn) { bestTurn = d; best = e; }
+                }
+                if (best < 0) break;
+                out.add(best);
+                acc += eLen10[best] / 10.0;
+                node = eA[best] == node ? eB[best] : eA[best];
+                prev = best;
+            }
+        }
+        return out;
+    }
 }

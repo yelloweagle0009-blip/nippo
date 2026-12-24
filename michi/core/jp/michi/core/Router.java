@@ -71,6 +71,57 @@ public final class Router {
         return r;
     }
 
+    /** 途中で必ず通る点（経由地）をつないだ道順。nodes[0]=出発、最後=目的地 */
+    public Route routeVia(int[] nodes, Vehicle v) {
+        Route all = null;
+        for (int i = 0; i + 1 < nodes.length; i++) {
+            Route r = route(nodes[i], nodes[i + 1], v);
+            if (r == null) return null;
+            if (all == null) { all = r; continue; }
+            all.edges.addAll(r.edges); all.forward.addAll(r.forward);
+            for (int j = 1; j < r.line.size(); j++) all.line.add(r.line.get(j));
+            all.meters += r.meters; all.to = r.to;
+        }
+        return all;
+    }
+
+    /** 2つの道順で同じ区間を通る長さ（m） */
+    public double shared(Route a, Route b) {
+        java.util.HashSet<Integer> s = new java.util.HashSet<>(a.edges);
+        double m = 0;
+        for (int e : b.edges) if (s.contains(e)) m += g.eLen10[e] / 10.0;
+        return m;
+    }
+
+    /**
+     * 道順の候補を最大 max 本。いちばん良い道順の区間の重みを少しずつ上げて探し直し、
+     * 重なりが6割未満・長さが1.4倍以内のものだけを候補にする
+     */
+    public List<Route> alternatives(int from, int to, Vehicle v, int max) {
+        List<Route> out = new ArrayList<>();
+        Route best = route(from, to, v);
+        if (best == null) return out;
+        out.add(best);
+        double[] keep = v.penalty;
+        double[] pen = new double[g.nEdges];
+        Arrays.fill(pen, 1.0);
+        v.penalty = pen;
+        try {
+            for (int e : best.edges) pen[e] *= 1.5;
+            for (int it = 0; it < 6 && out.size() < max; it++) {
+                Route r = route(from, to, v);
+                if (r == null) break;
+                boolean okLen = r.meters <= best.meters * 1.4;
+                boolean distinct = true;
+                for (Route a : out) if (shared(a, r) > 0.6 * r.meters) { distinct = false; break; }
+                if (okLen && distinct) out.add(r);
+                if (!okLen) break;
+                for (int e : r.edges) pen[e] *= 1.5;
+            }
+        } finally { v.penalty = keep; }
+        return out;
+    }
+
     private double h(int node, double tLat, double tLon) {
         // 重みの最小は 0.8×0.85 なので、それを掛けて下回らないようにする
         return Graph.meters(g.nodeLat[node] / 1e6, g.nodeLon[node] / 1e6, tLat, tLon) * 0.68;

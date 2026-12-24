@@ -12,6 +12,8 @@ public final class Vehicle {
     public Calendar when = null;
     /** 自分で「通れない」と書き込んだ地点のそばの区間（Graph.edgesNear で作る） */
     public java.util.Set<Integer> blocked = new java.util.HashSet<>();
+    /** 別の道順の候補を探すときの、区間ごとの重みの倍率（null なら使わない。1以上） */
+    public double[] penalty = null;
 
     public boolean allows(Graph g, int e) {
         if (blocked.contains(e)) return false;
@@ -71,6 +73,7 @@ public final class Vehicle {
         }
         int c = Graph.u(g.eCat[e]);
         if (c == Graph.CAT_KOKUDO) k *= 0.85; else if (c == Graph.CAT_KENDO) k *= 0.92;
+        if (penalty != null) k *= penalty[e];
         return len * k;
     }
 }
