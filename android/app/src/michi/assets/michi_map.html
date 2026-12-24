@@ -16,8 +16,8 @@
   #panel .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   #msg{line-height:1.5}
   #cands{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-  .cand{flex:1;min-width:30%;border:2px solid #ccc;border-radius:10px;padding:6px;font-size:13px;line-height:1.35;background:#fafafa}
-  .cand b{font-size:16px}
+  .cand{flex:1;min-width:28%;border:2px solid #ccc;border-radius:10px;padding:4px 6px;font-size:12px;line-height:1.3;background:#fafafa}
+  .cand b{font-size:15px}
   .cand.on{border-color:#1565c0;background:#e3f2fd}
   #vias{font-size:13px;color:#333;margin-top:4px}
   #results{position:absolute;top:52px;left:0;right:0;max-height:62%;overflow:auto;background:#fff;z-index:1001;display:none;box-shadow:0 4px 10px #0003}
@@ -42,7 +42,6 @@
 <div id="panel">
   <div id="msg">上の欄で目的地を探すか、地図を長押ししてください。</div>
   <div id="vias"></div>
-  <div id="cands"></div>
   <div class="row">
     <button class="btn" id="bRoute" onclick="makeRoute()" disabled>道順を作る</button>
     <button class="btn" id="bGo" onclick="go()" style="display:none">Google マップで出発</button>
@@ -50,6 +49,7 @@
     <button class="btn sub small" id="bClearVia" onclick="clearVias()" style="display:none">経由地を消す</button>
     <button class="btn red" id="bStop" onclick="Michi.stopWatch();say('見張りを止めました。')" style="display:none">見張りを止める</button>
   </div>
+  <div id="cands"></div>
   <div class="legend" id="legend" style="display:none">道幅：<span class="sw" style="background:#2e7d32"></span>5.5m以上<span class="sw" style="background:#f9a825"></span>3〜5.5m<span class="sw" style="background:#9e9e9e"></span>分からない　<span class="sw" style="background:#90a4ae"></span>ほかの候補</div>
 </div>
 <div id="sheet"></div>
@@ -119,16 +119,17 @@ function drawCands(){
   if (r.cands.length > 1){
     r.cands.forEach(function(x, i){
       var d = document.createElement('div'); d.className = 'cand' + (i === sel ? ' on' : '');
-      var diff = i === 0 ? 'いちばん短い' : '+' + (Math.round((x.km - r.cands[0].km) * 10) / 10) + 'km';
-      d.innerHTML = '<b>' + 'ABC'[i] + '　' + x.km + 'km</b>（' + diff + '）<br>' + esc(x.label || '') + (x.kmByWidth[2] > 0 ? '<br>3〜5.5mの道 ' + x.kmByWidth[2] + 'km' : '');
+      var dk = Math.round((x.km - r.cands[0].km) * 10) / 10;
+      var diff = i === 0 ? 'おすすめ' : (dk >= 0 ? '+' + dk : '−' + (-dk)) + 'km';
+      d.innerHTML = '<b>' + 'ABC'[i] + ' ' + x.km + 'km</b> ' + diff + '<br>' + esc((x.label || '').replace('を通る', '')) + (x.kmByWidth[2] > 0 ? '<br>細め(3〜5.5m) ' + x.kmByWidth[2] + 'km' : '');
       d.onclick = function(){ selectCand(i); };
       box.appendChild(d);
     });
   }
   var k = c.kmByWidth;
-  say((r.cands.length > 1 ? '候補を選んでください（地図の灰色の点線を押しても選べます）。<br>' : '')
-    + '<b>' + c.km + 'km</b>（3m未満の道 ' + k[1] + 'km・3〜5.5mの道 ' + k[2] + 'km・幅が分からない道 ' + k[0] + 'km）'
-    + (r.blocked ? '<br>「通れない」「この道を通らない」で外した区間 ' + r.blocked : ''));
+  say('<b>' + ('ABC'[sel] && r.cands.length > 1 ? 'ABC'[sel] + '：' : '') + c.km + 'km</b>　3〜5.5mの道 ' + k[2] + 'km' + (k[0] > 0 ? '・幅が分からない道 ' + k[0] + 'km' : '')
+    + (r.cands.length > 1 ? '　<span style="color:#666;font-size:13px">候補を押すと切り替わります</span>' : '')
+    + (r.blocked ? '<br><span style="font-size:13px">「通れない」「この道を通らない」で外した区間 ' + r.blocked + '</span>' : ''));
   $('legend').style.display = 'block';
   $('bGo').style.display = 'inline-block';
   $('bSave').style.display = 'inline-block';
@@ -141,7 +142,7 @@ function addVia(lat, lon){ vias.push([lat, lon]); drawVias(); closeSheet(); if (
 function clearVias(){ vias = []; drawVias(); if (dest) makeRoute(); }
 function drawVias(){
   viaLayer.clearLayers();
-  vias.forEach(function(p, i){ L.marker(p, {icon: L.divIcon({className:'', html:'<div style="background:#6a1b9a;color:#fff;border-radius:12px;padding:2px 7px;font-weight:bold;font-size:13px;border:2px solid #fff;white-space:nowrap">経' + (i+1) + '</div>'})}).addTo(viaLayer); });
+  vias.forEach(function(p, i){ L.circleMarker(p, {radius:7, color:'#fff', weight:2, fillColor:'#6a1b9a', fillOpacity:1}).bindTooltip('経由地' + (i+1)).addTo(viaLayer); });
   $('vias').innerHTML = vias.length ? '経由地 ' + vias.length + ' か所を順に通ります（候補は出しません）' : '';
   $('bClearVia').style.display = vias.length ? 'inline-block' : 'none';
 }
@@ -173,7 +174,9 @@ function showSaved(filter){
   }
   box.style.display = 'block';
 }
-function pick(lat, lon, name){ $('results').style.display = 'none'; $('q').blur(); setDest(lat, lon, name, true); }
+// 新しい目的地を選んだら、前の経由地は使わない（いつもの道を使うときだけ経由地を持ってくる）
+function pick(lat, lon, name){ $('results').style.display = 'none'; $('q').blur(); if (vias.length){ vias = []; drawVias(); } setDest(lat, lon, name, true); }
+function shared(lat, lon, name){ if (vias.length){ vias = []; drawVias(); } setDest(lat, lon, name, true); }
 function useRoute(x){
   $('results').style.display = 'none'; $('q').blur();
   vias = x.vias.slice(); drawVias();
