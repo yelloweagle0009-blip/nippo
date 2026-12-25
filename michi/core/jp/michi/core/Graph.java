@@ -10,6 +10,8 @@ import java.nio.ByteOrder;
 public final class Graph {
     public static final int W_UNKNOWN = 0, W_LT3 = 1, W_3_55 = 2, W_55_13 = 3, W_13_195 = 4, W_GE195 = 5;
     public static final int F_ONEWAY_FWD = 1, F_ONEWAY_REV = 2, F_MOTORWAY = 4, F_TOLL = 8, F_TUNNEL = 16, F_BRIDGE = 32;
+    /** OpenStreetMap で幹線（trunk・primary）になっている道（バイパスと旧道を見分ける） */
+    public static final int F_MAIN = 64;
     public static final int CAT_KOKUDO = 1, CAT_KENDO = 2, CAT_SHICHOSON = 3, CAT_KOSOKU = 4;
 
     public final int nNodes, nEdges, nPts, nBans;
@@ -80,24 +82,164 @@ public final class Graph {
         return 2 * R * Math.asin(Math.sqrt(h));
     }
 
-    /** いちばん近い点（遅いが、出発・目的地を決めるときに1回だけ使う） */
+    // ───────── 近くの区間を速く探すための升目（約500m。最初に使うときに作る） ─────────
+    static final double CELL = 0.005;
+    private java.util.HashMap<Long, int[]> grid;
+
+    private static long key(int cx, int cy) { return ((long) cx << 32) ^ (cy & 0xffffffffL); }
+
+    private synchronized java.util.HashMap<Long, int[]> grid() {
+        if (grid != null) return grid;
+        java.util.HashMap<Long, java.util.ArrayList<Integer>> tmp = new java.util.HashMap<>();
+        for (int e = 0; e < nEdges; e++) {
+            int s = eGeo[e], c = eGeoN[e];
+            int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+            for (int j = 0; j < c; j++) {
+                int cx = (int) Math.floor(ptLon[s + j] / 1e6 / CELL), cy = (int) Math.floor(ptLat[s + j] / 1e6 / CELL);
+                minX = Math.min(minX, cx); maxX = Math.max(maxX, cx); minY = Math.min(minY, cy); maxY = Math.max(maxY, cy);
+            }
+            for (int cx = minX; cx <= maxX; cx++) for (int cy = minY; cy <= maxY; cy++)
+                tmp.computeIfAbsent(key(cx, cy), k -> new java.util.ArrayList<>()).add(e);
+        }
+        java.util.HashMap<Long, int[]> out = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Long, java.util.ArrayList<Integer>> en : tmp.entrySet()) {
+            int[] a = new int[en.getValue().size()];
+            for (int i = 0; i < a.length; i++) a[i] = en.getValue().get(i);
+            out.put(en.getKey(), a);
+        }
+        grid = out;
+        return grid;
+    }
+
+    /** (lat,lon) から r メートル以内にかかる升目の区間（重複あり） */
+    private java.util.List<int[]> cellsNear(double lat, double lon, double r) {
+        java.util.HashMap<Long, int[]> gr = grid();
+        double dLat = r / 110540.0, dLon = r / (111320.0 * Math.cos(Math.toRadians(lat)));
+        int x0 = (int) Math.floor((lon - dLon) / CELL), x1 = (int) Math.floor((lon + dLon) / CELL);
+        int y0 = (int) Math.floor((lat - dLat) / CELL), y1 = (int) Math.floor((lat + dLat) / CELL);
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        for (int cx = x0; cx <= x1; cx++) for (int cy = y0; cy <= y1; cy++) { int[] a = gr.get(key(cx, cy)); if (a != null) out.add(a); }
+        return out;
+    }
+
+    /** いちばん近い点（車が通れる区間の端の点。3km 以内を探す） */
     public int nearestNode(double lat, double lon, Vehicle v) {
         int best = -1; double bd = Double.MAX_VALUE;
-        for (int e = 0; e < nEdges; e++) {
-            if (!v.allows(this, e)) continue;
-            for (int n : new int[]{eA[e], eB[e]}) {
-                double d = meters(lat, lon, nodeLat[n] / 1e6, nodeLon[n] / 1e6);
-                if (d < bd) { bd = d; best = n; }
+        for (double r : new double[]{300, 3000}) {
+            for (int[] a : cellsNear(lat, lon, r)) for (int e : a) {
+                if (!v.allows(this, e)) continue;
+                for (int n : new int[]{eA[e], eB[e]}) {
+                    double d = meters(lat, lon, nodeLat[n] / 1e6, nodeLon[n] / 1e6);
+                    if (d < bd) { bd = d; best = n; }
+                }
             }
+            if (best >= 0) break;
         }
         return best;
     }
 
+    /** 道の上の「ここ」：近くの区間に垂線を下ろした点と、そこから区間の両端までの道のり */
+    public static final class Snap {
+        public int edge = -1;
+        public double lat, lon;               // 区間の上の点
+        public double toA, toB;               // そこから端 A・端 B までの道のり（m）
+        public java.util.List<double[]> pathA = new java.util.ArrayList<>(), pathB = new java.util.ArrayList<>();  // 点→端A／点→端B の線
+        public double dist;                   // 元の位置から区間までの距離（m）
+    }
+
+    /** (lat,lon) にいちばん近い、車が通れる区間の上の点（maxR メートル以内。無ければ null） */
+    public Snap snap(double lat, double lon, Vehicle v, double maxR) {
+        Snap best = null;
+        double k = 111320 * Math.cos(Math.toRadians(lat));
+        for (int[] a : cellsNear(lat, lon, maxR)) for (int e : a) {
+            if (best != null && best.edge == e) continue;
+            if (!v.allows(this, e)) continue;
+            int s = eGeo[e], c = eGeoN[e];
+            for (int j = 0; j + 1 < c; j++) {
+                double ax = (ptLon[s + j] / 1e6 - lon) * k, ay = (ptLat[s + j] / 1e6 - lat) * 110540;
+                double bx = (ptLon[s + j + 1] / 1e6 - lon) * k, by = (ptLat[s + j + 1] / 1e6 - lat) * 110540;
+                double vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+                double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+                double d = Math.hypot(ax + t * vx, ay + t * vy);
+                if (d <= maxR && (best == null || d < best.dist - 1e-9)) {
+                    if (best == null) best = new Snap();
+                    best.edge = e; best.dist = d;
+                    best.lat = (ptLat[s + j] + (ptLat[s + j + 1] - ptLat[s + j]) * t) / 1e6;
+                    best.lon = (ptLon[s + j] + (ptLon[s + j + 1] - ptLon[s + j]) * t) / 1e6;
+                    best.toA = j;   // 一時的に「どの線分か」と t を入れておく
+                    best.toB = t;
+                }
+            }
+        }
+        if (best == null) return null;
+        int e = best.edge, s = eGeo[e], c = eGeoN[e], j = (int) best.toA;
+        double[] P = {best.lat, best.lon};
+        best.pathA.add(P);
+        double accA = 0, px = best.lat, py = best.lon;
+        for (int q = j; q >= 0; q--) {
+            double la = ptLat[s + q] / 1e6, lo = ptLon[s + q] / 1e6;
+            accA += meters(px, py, la, lo); best.pathA.add(new double[]{la, lo}); px = la; py = lo;
+        }
+        best.pathB.add(P);
+        double accB = 0; px = best.lat; py = best.lon;
+        for (int q = j + 1; q < c; q++) {
+            double la = ptLat[s + q] / 1e6, lo = ptLon[s + q] / 1e6;
+            accB += meters(px, py, la, lo); best.pathB.add(new double[]{la, lo}); px = la; py = lo;
+        }
+        // 線の長さの合計と区間の長さの比で合わせる
+        double sum = accA + accB, L = eLen10[e] / 10.0;
+        best.toA = sum > 0 ? accA * L / sum : 0; best.toB = sum > 0 ? accB * L / sum : 0;
+        return best;
+    }
+
+    /**
+     * 走った跡（GPS の点の並び）を区間に当てはめる。進む向きが区間の向き（どちら向きでも）と40度以内で、
+     * 25m 以内のいちばん近い区間。当てはまった区間の番号を返す
+     */
+    public java.util.Set<Integer> matchTrack(java.util.List<double[]> pts) {
+        java.util.Set<Integer> out = new java.util.HashSet<>();
+        for (int i = 1; i < pts.size(); i++) {
+            double[] p0 = pts.get(i - 1), p1 = pts.get(i);
+            if (p0 == null || p1 == null) continue;
+            double dm = meters(p0[0], p0[1], p1[0], p1[1]);
+            if (dm < 5 || dm > 400) continue;
+            double k = Math.cos(Math.toRadians(p1[0]));
+            double brg = Math.atan2(p1[0] - p0[0], (p1[1] - p0[1]) * k);
+            double mla = (p0[0] + p1[0]) / 2, mlo = (p0[1] + p1[1]) / 2;
+            int best = -1; double bd = 25;
+            for (int[] a : cellsNear(mla, mlo, 25)) for (int e : a) {
+                double d = distToEdge(e, mla, mlo);
+                if (d >= bd) continue;
+                double eb = segBearing(e, mla, mlo);
+                double diff = Math.abs(((eb - brg) % Math.PI + 1.5 * Math.PI) % Math.PI - Math.PI / 2);   // 向きは前後どちらでもよい
+                if (diff > Math.toRadians(40)) continue;
+                bd = d; best = e;
+            }
+            if (best >= 0) out.add(best);
+        }
+        return out;
+    }
+
+    /** 区間 e の、(lat,lon) にいちばん近い線分の向き（ラジアン） */
+    double segBearing(int e, double lat, double lon) {
+        double k = 111320 * Math.cos(Math.toRadians(lat)), bd = Double.MAX_VALUE, brg = 0;
+        int s = eGeo[e], c = eGeoN[e];
+        for (int j = 0; j + 1 < c; j++) {
+            double ax = (ptLon[s + j] / 1e6 - lon) * k, ay = (ptLat[s + j] / 1e6 - lat) * 110540;
+            double bx = (ptLon[s + j + 1] / 1e6 - lon) * k, by = (ptLat[s + j + 1] / 1e6 - lat) * 110540;
+            double vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+            double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, -(ax * vx + ay * vy) / l2));
+            double d = Math.hypot(ax + t * vx, ay + t * vy);
+            if (d < bd) { bd = d; brg = Math.atan2(vy, vx); }
+        }
+        return brg;
+    }
+
     /** (lat,lon) から r メートル以内を通る区間 */
     public java.util.List<Integer> edgesNear(double lat, double lon, double r) {
-        java.util.List<Integer> out = new java.util.ArrayList<>();
-        for (int e = 0; e < nEdges; e++) if (distToEdge(e, lat, lon) <= r) out.add(e);
-        return out;
+        java.util.Set<Integer> out = new java.util.LinkedHashSet<>();
+        for (int[] a : cellsNear(lat, lon, r)) for (int e : a) if (!out.contains(e) && distToEdge(e, lat, lon) <= r) out.add(e);
+        return new java.util.ArrayList<>(out);
     }
 
     /** (lat,lon) と区間 e の線のいちばん近い距離（m） */
@@ -118,7 +260,7 @@ public final class Graph {
     /** (lat,lon) にいちばん近い区間（r メートル以内。無ければ -1） */
     public int nearestEdge(double lat, double lon, double r) {
         int best = -1; double bd = r;
-        for (int e = 0; e < nEdges; e++) {
+        for (int[] a : cellsNear(lat, lon, r)) for (int e : a) {
             double d = distToEdge(e, lat, lon);
             if (d <= bd) { bd = d; best = e; }
         }

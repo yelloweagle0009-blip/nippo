@@ -19,21 +19,71 @@ public final class Router {
     private final Graph g;
     public Router(Graph g) { this.g = g; }
 
-    public Route route(int from, int to, Vehicle v) {
+    /** 出発・目的地：始められる点（または着ける点）と、そこまでの重み・道のり・線 */
+    public static final class End {
+        public int[] nodes; public double[] cost, len;
+        public List<List<double[]>> path = new ArrayList<>();   // 出発なら 位置→点、目的地なら 点→位置 の線
+        public double lat = Double.NaN, lon = Double.NaN;
+        public static End node(Graph g, int n) {
+            End x = new End(); x.nodes = new int[]{n}; x.cost = new double[]{0}; x.len = new double[]{0};
+            List<double[]> p = new ArrayList<>(); x.path.add(p);
+            return x;
+        }
+    }
+
+    /**
+     * 位置を道の上に乗せる。いちばん近い通れる区間に垂線を下ろし、そこから区間の両端へ（一方通行なら行ける向きだけ）。
+     * 区間の途中から出る・入るので、近くの点に回り込むための無駄な遠回りをしない
+     */
+    public End end(double lat, double lon, Vehicle v, boolean start) {
+        Graph.Snap sn = g.snap(lat, lon, v, 300);
+        if (sn == null) { int n = g.nearestNode(lat, lon, v); return n < 0 ? null : End.node(g, n); }
+        int e = sn.edge;
+        double L = Math.max(0.1, g.eLen10[e] / 10.0), k = v.cost(g, e) / L;
+        List<Integer> ns = new ArrayList<>(); List<Double> cs = new ArrayList<>(), ls = new ArrayList<>(); List<List<double[]>> ps = new ArrayList<>();
+        // 出発：位置→B は区間の向き（forward）、位置→A は逆向き。目的地：A→位置 は forward、B→位置 は逆向き
+        boolean toB = Vehicle.dirOk(g, e, start), toA = Vehicle.dirOk(g, e, !start);
+        if (toB) { ns.add(g.eB[e]); cs.add(sn.toB * k); ls.add(sn.toB); ps.add(orient(sn.pathB, start)); }
+        if (toA) { ns.add(g.eA[e]); cs.add(sn.toA * k); ls.add(sn.toA); ps.add(orient(sn.pathA, start)); }
+        if (ns.isEmpty()) { int n = g.nearestNode(lat, lon, v); return n < 0 ? null : End.node(g, n); }
+        End x = new End();
+        x.nodes = new int[ns.size()]; x.cost = new double[ns.size()]; x.len = new double[ns.size()];
+        for (int i = 0; i < ns.size(); i++) { x.nodes[i] = ns.get(i); x.cost[i] = cs.get(i); x.len[i] = ls.get(i); }
+        x.path = ps; x.lat = sn.lat; x.lon = sn.lon;
+        return x;
+    }
+
+    private static List<double[]> orient(List<double[]> pathFromPoint, boolean start) {
+        List<double[]> p = new ArrayList<>(pathFromPoint);
+        if (!start) java.util.Collections.reverse(p);
+        return p;
+    }
+
+    public Route route(int from, int to, Vehicle v) { return route(End.node(g, from), End.node(g, to), v); }
+
+    /** 出発の点（どれか）から目的地の点（どれか）まで、重みのいちばん小さい道順（A*） */
+    public Route route(End S, End T, Vehicle v) {
         int n = g.nNodes;
         double[] dist = new double[n]; Arrays.fill(dist, Double.MAX_VALUE);
         int[] prevE = new int[n]; Arrays.fill(prevE, -1);
-        double tLat = g.nodeLat[to] / 1e6, tLon = g.nodeLon[to] / 1e6;
+        int[] srcIdx = new int[n]; Arrays.fill(srcIdx, -1);
+        double[][] tgt = new double[T.nodes.length][];
+        for (int j = 0; j < T.nodes.length; j++) tgt[j] = new double[]{g.nodeLat[T.nodes[j]] / 1e6, g.nodeLon[T.nodes[j]] / 1e6};
         PriorityQueue<double[]> pq = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
-        dist[from] = 0;
-        pq.add(new double[]{h(from, tLat, tLon), from});
+        for (int i = 0; i < S.nodes.length; i++) {
+            int u = S.nodes[i];
+            if (S.cost[i] < dist[u]) { dist[u] = S.cost[i]; srcIdx[u] = i; pq.add(new double[]{dist[u] + h(u, tgt), u}); }
+        }
         boolean[] done = new boolean[n];
+        double best = Double.MAX_VALUE; int bestT = -1;
         while (!pq.isEmpty()) {
             double[] cur = pq.poll();
+            if (cur[0] >= best) break;
             int u = (int) cur[1];
             if (done[u]) continue;
             done[u] = true;
-            if (u == to) break;
+            for (int j = 0; j < T.nodes.length; j++)
+                if (T.nodes[j] == u && dist[u] + T.cost[j] < best) { best = dist[u] + T.cost[j]; bestT = j; }
             for (int k = g.adjStart[u]; k < g.adjStart[u + 1]; k++) {
                 int e = g.adj[k];
                 boolean fwd = g.eA[e] == u;
@@ -41,23 +91,29 @@ public final class Router {
                 if (done[w] || !v.allows(g, e) || !Vehicle.dirOk(g, e, fwd)) continue;
                 double nd = dist[u] + v.cost(g, e);
                 if (nd < dist[w]) {
-                    dist[w] = nd; prevE[w] = e;
-                    pq.add(new double[]{nd + h(w, tLat, tLon), w});
+                    dist[w] = nd; prevE[w] = e; srcIdx[w] = -1;
+                    pq.add(new double[]{nd + h(w, tgt), w});
                 }
             }
         }
-        if (prevE[to] < 0 && from != to) return null;
+        if (bestT < 0) return null;
+        int to = T.nodes[bestT];
         Route r = new Route();
-        r.from = from; r.to = to;
+        r.to = to;
         List<Integer> es = new ArrayList<>(); List<Boolean> fw = new ArrayList<>();
         int x = to;
-        while (x != from) {
+        while (prevE[x] >= 0) {
             int e = prevE[x];
             boolean f = g.eB[e] == x;
             es.add(0, e); fw.add(0, f);
             x = f ? g.eA[e] : g.eB[e];
         }
+        r.from = x;
+        int si = 0;
+        for (int i = 0; i < S.nodes.length; i++) if (S.nodes[i] == x) { si = i; break; }
         r.edges.addAll(es); r.forward.addAll(fw);
+        for (double[] p : S.path.get(si)) r.line.add(p);
+        r.meters += S.len[si];
         for (int i = 0; i < es.size(); i++) {
             int e = es.get(i); boolean f = fw.get(i);
             int s = g.eGeo[e], c = g.eGeoN[e];
@@ -68,14 +124,25 @@ public final class Router {
             }
             r.meters += g.eLen10[e] / 10.0;
         }
+        if (r.line.isEmpty()) r.line.add(new double[]{g.nodeLat[to] / 1e6, g.nodeLon[to] / 1e6});
+        List<double[]> tp = T.path.get(bestT);
+        for (int j = 0; j < tp.size(); j++) { if (j == 0 && !r.line.isEmpty()) continue; r.line.add(tp.get(j)); }
+        r.meters += T.len[bestT];
         return r;
     }
 
     /** 途中で必ず通る点（経由地）をつないだ道順。nodes[0]=出発、最後=目的地 */
     public Route routeVia(int[] nodes, Vehicle v) {
+        End[] es = new End[nodes.length];
+        for (int i = 0; i < nodes.length; i++) es[i] = End.node(g, nodes[i]);
+        return routeVia(es, es, v);
+    }
+
+    /** 経由地つき。starts[i]＝i番目の点から出るとき、ends[i]＝i番目の点に着くとき */
+    public Route routeVia(End[] starts, End[] ends, Vehicle v) {
         Route all = null;
-        for (int i = 0; i + 1 < nodes.length; i++) {
-            Route r = route(nodes[i], nodes[i + 1], v);
+        for (int i = 0; i + 1 < starts.length; i++) {
+            Route r = route(starts[i], ends[i + 1], v);
             if (r == null) return null;
             if (all == null) { all = r; continue; }
             all.edges.addAll(r.edges); all.forward.addAll(r.forward);
@@ -97,7 +164,9 @@ public final class Router {
      * 道順の候補を最大 max 本。いちばん良い道順の区間の重みを少しずつ上げて探し直し、
      * 重なりが6割未満・長さが1.4倍以内のものだけを候補にする
      */
-    public List<Route> alternatives(int from, int to, Vehicle v, int max) {
+    public List<Route> alternatives(int from, int to, Vehicle v, int max) { return alternatives(End.node(g, from), End.node(g, to), v, max); }
+
+    public List<Route> alternatives(End from, End to, Vehicle v, int max) {
         List<Route> out = new ArrayList<>();
         Route best = route(from, to, v);
         if (best == null) return out;
@@ -166,9 +235,11 @@ public final class Router {
         return out;
     }
 
-    private double h(int node, double tLat, double tLon) {
-        // 重みの最小は 0.8×0.85 なので、それを掛けて下回らないようにする
-        return Graph.meters(g.nodeLat[node] / 1e6, g.nodeLon[node] / 1e6, tLat, tLon) * 0.68;
+    private double h(int node, double[][] tgt) {
+        // 重みの最小は 0.8（道幅）×0.85（国道）×0.75（幹線）×0.5（通ったことのある道）なので、それを掛けて下回らないようにする
+        double la = g.nodeLat[node] / 1e6, lo = g.nodeLon[node] / 1e6, m = Double.MAX_VALUE;
+        for (double[] t : tgt) m = Math.min(m, Graph.meters(la, lo, t[0], t[1]));
+        return m * Vehicle.MIN_K;
     }
 
     /** Google マップに渡す経由地を道順の形から選ぶ（最大 max 個。道の上の点） */

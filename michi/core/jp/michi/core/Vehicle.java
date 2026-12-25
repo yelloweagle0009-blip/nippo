@@ -13,6 +13,10 @@ public final class Vehicle {
     public Calendar when = null;
     /** 自分で「通れない」と書き込んだ地点のそばの区間（Graph.edgesNear で作る） */
     public java.util.Set<Integer> blocked = new java.util.HashSet<>();
+    /** 自分が前に走った区間（Graph.matchTrack で作る。null なら使わない）。いちばん優先する */
+    public boolean[] known = null;
+    /** 重みの倍率の最小（A* の見積もりに使う） */
+    public static final double MIN_K = 0.8 * 0.85 * 0.75 * 0.5;
     /** 別の道順の候補を探すときの、区間ごとの重みの倍率（null なら使わない。1以上） */
     public double[] penalty = null;
 
@@ -83,6 +87,8 @@ public final class Vehicle {
         }
         int c = Graph.u(g.eCat[e]);
         if (c == Graph.CAT_KOKUDO) k *= 0.85; else if (c == Graph.CAT_KENDO) k *= 0.92;
+        if ((g.eFlags[e] & Graph.F_MAIN) != 0) k *= 0.75;     // 幹線（バイパスなど）を旧道より先に
+        if (known != null && known[e]) k *= 0.5;                // 前に走った道を最優先
         if (avoidSteep) k *= steepK(g, e);
         if (penalty != null) k *= penalty[e];
         return len * k;
