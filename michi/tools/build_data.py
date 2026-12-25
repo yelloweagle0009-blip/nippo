@@ -362,6 +362,201 @@ for el in osm.get('elements', []):
 stats.update({'osm_height_ways': h_total, 'osm_height_matched': h_hit,
               'osm_weight_ways': w_total, 'osm_weight_matched': w_hit})
 
+# ───────── 4. 国土地理院の標高タイル（高低差・坂の勾配・カーブ） ─────────
+import zlib
+DEM_SRC = [('dem5a_png', 15), ('dem_png', 14)]   # 5m（レーザー測量）を先に、無い所は10m
+os.makedirs(os.path.join(CACHE, 'dem'), exist_ok=True)
+
+
+try:
+    from PIL import Image as _PIL
+except Exception:
+    _PIL = None
+
+
+def png_rgb(body):
+    if _PIL is not None:
+        im = _PIL.open(io.BytesIO(body)).convert('RGB')
+        px = im.load(); out = []
+        for y in range(im.size[1]):
+            r = []
+            for x in range(im.size[0]):
+                R, G, B = px[x, y]; v = (R << 16) | (G << 8) | B
+                r.append(None if v == 0x800000 else (v if v < 0x800000 else v - 0x1000000) * 0.01)
+            out.append(r)
+        return out
+    return png_rgb_pure(body)
+
+
+def png_rgb_pure(body):
+    """国土地理院の標高タイル（256×256・RGB 8bit・インターレース無し）を [y][x] の (r,g,b) にする"""
+    pos, w, h, idat = 8, 0, 0, b''
+    while pos < len(body):
+        ln = struct.unpack('>I', body[pos:pos + 4])[0]; typ = body[pos + 4:pos + 8]; dat = body[pos + 8:pos + 8 + ln]
+        if typ == b'IHDR':
+            w, h, depth, ctype = struct.unpack('>IIBB', dat[:10])
+            if depth != 8 or ctype not in (2, 6): raise ValueError('標高タイルの形が違う')
+            bpp = 3 if ctype == 2 else 4
+        elif typ == b'IDAT':
+            idat += dat
+        pos += 12 + ln
+    raw = zlib.decompress(idat)
+    stride = w * bpp
+    rows, prev, i = [], bytearray(stride), 0
+    for _ in range(h):
+        f = raw[i]; line = bytearray(raw[i + 1:i + 1 + stride]); i += 1 + stride
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b_ = prev[x]; c = prev[x - bpp] if x >= bpp else 0
+            if f == 1: line[x] = (line[x] + a) & 255
+            elif f == 2: line[x] = (line[x] + b_) & 255
+            elif f == 3: line[x] = (line[x] + ((a + b_) >> 1)) & 255
+            elif f == 4:
+                pp = a + b_ - c; pa, pb, pc = abs(pp - a), abs(pp - b_), abs(pp - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else (b_ if pb <= pc else c))) & 255
+        rows.append(line); prev = line
+    out = []
+    for line in rows:
+        r = []
+        for x in range(w):
+            R, G, B = line[x * bpp], line[x * bpp + 1], line[x * bpp + 2]
+            v = (R << 16) | (G << 8) | B
+            r.append(None if v == 0x800000 else (v if v < 0x800000 else v - 0x1000000) * 0.01)
+        out.append(r)
+    return out
+
+
+dem_tiles = {}
+
+
+def dem_tile(src, z, x, y):
+    k = (src, z, x, y)
+    if k in dem_tiles: return dem_tiles[k]
+    fp = os.path.join(CACHE, 'dem', f'{src}_{z}_{x}_{y}.png')
+    if os.path.exists(fp):
+        body = open(fp, 'rb').read()
+    else:
+        st, body = get(f'https://cyberjapandata.gsi.go.jp/xyz/{src}/{z}/{x}/{y}.png')
+        body = body if st == 200 else b''
+        open(fp, 'wb').write(body)
+    try:
+        dem_tiles[k] = png_rgb(body) if body else None
+    except Exception as ex:
+        print('標高タイルが読めない', k, ex, flush=True); dem_tiles[k] = None
+    return dem_tiles[k]
+
+
+def elev(lon, lat):
+    """その地点の標高（m）。5m→10m の順に、まわり4画素から計算。取れなければ None"""
+    for src, z in DEM_SRC:
+        n = 2 ** z * 256
+        fx = (lon + 180) / 360 * n
+        fy = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+        ix, iy = int(fx - 0.5), int(fy - 0.5)
+        tx, ty = fx - 0.5 - ix, fy - 0.5 - iy
+        vals = []
+        for dy in (0, 1):
+            for dx in (0, 1):
+                px, py = ix + dx, iy + dy
+                t = dem_tile(src, z, px // 256, py // 256)
+                v = t[py % 256][px % 256] if t else None
+                vals.append(v)
+        if all(v is not None for v in vals):
+            return (vals[0] * (1 - tx) * (1 - ty) + vals[1] * tx * (1 - ty) + vals[2] * (1 - tx) * ty + vals[3] * tx * ty)
+    return None
+
+
+# 先に要る標高タイルをまとめて取る（並べて取ると速い）
+need = set()
+for lon, lat in node_xy:
+    for src, z in DEM_SRC:
+        n = 2 ** z
+        need.add((src, z, int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)))
+print('標高タイル', len(need), '枚', flush=True)
+
+
+def prefetch(k):
+    src, z, x, y = k
+    fp = os.path.join(CACHE, 'dem', f'{src}_{z}_{x}_{y}.png')
+    if not os.path.exists(fp):
+        st, body = get(f'https://cyberjapandata.gsi.go.jp/xyz/{src}/{z}/{x}/{y}.png')
+        open(fp, 'wb').write(body if st == 200 else b'')
+
+
+with ThreadPoolExecutor(6) as ex:
+    list(ex.map(prefetch, sorted(need)))
+
+BT = 16 | 32    # トンネル・橋：地面の標高は道の高さではないので、両端の点の標高だけを使う
+node_z = [None] * len(node_xy)
+ground = [False] * len(node_xy)
+for e in edges:
+    if not (e['f'] & BT):
+        ground[e['a']] = ground[e['b']] = True
+for i, (lon, lat) in enumerate(node_xy):
+    if ground[i]:
+        node_z[i] = elev(lon, lat)
+# 橋・トンネルの途中の点：両側の地面の点から、距離で割り振る（つながった点の平均をくり返す）
+adjz = {}
+for e in edges:
+    adjz.setdefault(e['a'], []).append((e['b'], e['len'])); adjz.setdefault(e['b'], []).append((e['a'], e['len']))
+todo = [i for i in range(len(node_xy)) if node_z[i] is None]
+for _ in range(300):
+    ch = 0
+    for i in todo:
+        if ground[i] and node_z[i] is not None: continue
+        s = wsum = 0.0
+        for j, L in adjz.get(i, ()):
+            if node_z[j] is not None:
+                w = 1 / max(L, 1); s += node_z[j] * w; wsum += w
+        if wsum:
+            v = s / wsum
+            if node_z[i] is None or abs(node_z[i] - v) > 0.05: node_z[i] = v; ch += 1
+    if not ch: break
+for i in range(len(node_xy)):
+    if node_z[i] is None: node_z[i] = elev(*node_xy[i]) or 0.0
+
+e_grade, e_curve = [], []
+for e in edges:
+    pts, L = e['pts'], e['len']
+    # 曲がり具合：100m あたりの向きの変わり方（度）。ヘアピンが続く峠道ほど大きい
+    turn = 0.0
+    for i in range(1, len(pts) - 1):
+        A = to_m(pts[i - 1], pts[i]); B = to_m(pts[i + 1], pts[i])
+        if math.hypot(*A) < 0.5 or math.hypot(*B) < 0.5: continue
+        a1 = math.atan2(-A[1], -A[0]); a2 = math.atan2(B[1], B[0])
+        turn += abs((a2 - a1 + math.pi) % (2 * math.pi) - math.pi)
+    e_curve.append(min(255, int(round(math.degrees(turn) / max(L, 100) * 100))))
+    za, zb = node_z[e['a']], node_z[e['b']]
+    g = abs(zb - za) / max(L, 50)
+    if not (e['f'] & BT) and L >= 80:
+        # 区間の中の坂：およそ10m おきに標高を取り、50m の区間ごとの勾配のいちばん急なところ
+        samp = [(0.0, za)]
+        acc = 0.0
+        for i in range(len(pts) - 1):
+            d = meters(pts[i], pts[i + 1]); n = max(1, int(d / 10))
+            for k in range(1, n + 1):
+                t = k / n
+                z = elev(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t)
+                if z is not None: samp.append((acc + d * t, z))
+            acc += d
+        # 20m の幅でならす（標高タイルの細かいでこぼこを拾わないため）
+        sm = []
+        for d0, _ in samp:
+            vs = [z for d1, z in samp if abs(d1 - d0) <= 20]
+            sm.append((d0, sum(vs) / len(vs)))
+        j = 0
+        for i in range(len(sm)):
+            while j < len(sm) and sm[j][0] - sm[i][0] < 50: j += 1
+            if j >= len(sm): break
+            g = max(g, abs(sm[j][1] - sm[i][1]) / (sm[j][0] - sm[i][0]))
+    e_grade.append(min(255, int(round(g * 100 * 2))))   # 0.5% 単位
+stats['dem_tiles'] = len(need)
+stats['grade_km'] = {k: round(sum(e['len'] for e, gg in zip(edges, e_grade) if lo <= gg / 2 < hi) / 1000, 1)
+                     for k, lo, hi in (('6%未満', 0, 6), ('6〜8%', 6, 8), ('8〜10%', 8, 10), ('10〜12%', 10, 12), ('12%以上', 12, 999))}
+stats['elev_range'] = [round(min(node_z)), round(max(node_z))]
+stats['curve_km'] = {k: round(sum(e['len'] for e, cv in zip(edges, e_curve) if lo <= cv < hi and e['w'] >= 3) / 1000, 1)
+                     for k, lo, hi in (('90度未満', 0, 90), ('90〜180度', 90, 180), ('180度以上', 180, 999))}   # 幅5.5m以上の道、100mあたり
+
 # ───────── 書き出し ─────────
 from collections import Counter
 stats['width_km'] = {k: round(sum(e['len'] for e in edges if e['w'] == v) / 1000, 1)
@@ -392,6 +587,10 @@ with open(path, 'wb') as fo:
     for e in edges:
         for lon, lat in e['pts']:
             fo.write(struct.pack('<ii', round(lat * 1e6), round(lon * 1e6)))
+    # 追加：標高・坂・カーブ（古いアプリはここを読まない）
+    fo.write(b'EXT1')
+    fo.write(struct.pack(f'<{len(node_z)}H', *[max(0, min(65535, int(round(z * 10)))) for z in node_z]))
+    fo.write(bytes(e_grade)); fo.write(bytes(e_curve))
 stats['bin_bytes'] = os.path.getsize(path)
 with open(os.path.join(OUT, 'stats.json'), 'w', encoding='utf-8') as fo:
     json.dump(stats, fo, ensure_ascii=False, indent=1)
