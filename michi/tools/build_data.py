@@ -514,6 +514,21 @@ for _ in range(300):
     if not ch: break
 for i in range(len(node_xy)):
     if node_z[i] is None: node_z[i] = elev(*node_xy[i]) or 0.0
+# 地面の点の標高をならす：60m 未満の短い区間でつながった隣の点との平均に半分寄せる（3回）。
+# 交差点や橋のたもとで、標高タイルが道の脇の斜面や川岸を拾って、短い区間が急な坂に見えるのを防ぐ
+nbr = {}
+for e in edges:
+    if not (e['f'] & BT) and e['len'] < 60:
+        nbr.setdefault(e['a'], []).append((e['b'], e['len'])); nbr.setdefault(e['b'], []).append((e['a'], e['len']))
+for _ in range(3):
+    nz = node_z[:]
+    for i, lst in nbr.items():
+        if not ground[i]: continue
+        s = wsum = 0.0
+        for j, L in lst:
+            w = 1 / max(L, 5); s += node_z[j] * w; wsum += w
+        nz[i] = 0.5 * node_z[i] + 0.5 * s / wsum
+    node_z = nz
 
 e_grade, e_curve = [], []
 for e in edges:
@@ -527,9 +542,9 @@ for e in edges:
         turn += abs((a2 - a1 + math.pi) % (2 * math.pi) - math.pi)
     e_curve.append(min(255, int(round(math.degrees(turn) / max(L, 100) * 100))))
     za, zb = node_z[e['a']], node_z[e['b']]
-    g = abs(zb - za) / max(L, 50)
-    if not (e['f'] & BT) and L >= 80:
-        # 区間の中の坂：およそ10m おきに標高を取り、50m の区間ごとの勾配のいちばん急なところ
+    g = abs(zb - za) / max(L, 100)
+    if not (e['f'] & BT) and L >= 120:
+        # 区間の中の坂：およそ10m おきに標高を取り、100m の区間ごとの勾配のいちばん急なところ
         samp = [(0.0, za)]
         acc = 0.0
         for i in range(len(pts) - 1):
@@ -539,14 +554,14 @@ for e in edges:
                 z = elev(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t)
                 if z is not None: samp.append((acc + d * t, z))
             acc += d
-        # 20m の幅でならす（標高タイルの細かいでこぼこを拾わないため）
+        # 30m の幅でならす（標高タイルの細かいでこぼこを拾わないため）
         sm = []
         for d0, _ in samp:
-            vs = [z for d1, z in samp if abs(d1 - d0) <= 20]
+            vs = [z for d1, z in samp if abs(d1 - d0) <= 30]
             sm.append((d0, sum(vs) / len(vs)))
         j = 0
         for i in range(len(sm)):
-            while j < len(sm) and sm[j][0] - sm[i][0] < 50: j += 1
+            while j < len(sm) and sm[j][0] - sm[i][0] < 100: j += 1
             if j >= len(sm): break
             g = max(g, abs(sm[j][1] - sm[i][1]) / (sm[j][0] - sm[i][0]))
     e_grade.append(min(255, int(round(g * 100 * 2))))   # 0.5% 単位
