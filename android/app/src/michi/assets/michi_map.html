@@ -252,7 +252,7 @@ function showSaved(filter){
   if (hs.length){ head(box, '🕘 最近の目的地'); hs.slice(0, 8).forEach(function(x){ item(box, x.name, '', function(){ pick(x.lat, x.lon, x.name); }); }); }
   if (!f){
     var n = document.createElement('div'); n.className = 'note';
-    n.innerHTML = '会社・お店の名前、住所で探せます。<br>見つからないときは、<b>Google マップで場所を開いて［共有］→「トラック道しるべ」</b>を選ぶと、その場所が目的地になります（Google マップのリンクをこの欄に貼っても同じです）。';
+    n.innerHTML = '会社・お店の名前、住所で探せます。<br>見つからないときは、<b>Google マップで場所を開いて［共有］→「トラックみち」</b>を選ぶと、その場所が目的地になります（Google マップのリンクをこの欄に貼っても同じです）。';
     box.appendChild(n);
   }
   box.style.display = 'block';
@@ -276,9 +276,9 @@ function doSearch(){
 function gButton(box){
   var t = $('q').value.trim(); if (!t || /https?:/.test(t)) return;
   var b = document.createElement('div'); b.className = 'gbtn'; b.textContent = '🔎 Google マップで「' + t + '」を探す';
-  b.onclick = function(){ Michi.googleSearch(t); say('Google マップで見つけたら、［共有］→「トラック道しるべ」を押してください。その場所が目的地になります。'); };
+  b.onclick = function(){ Michi.googleSearch(t); say('Google マップで見つけたら、［共有］→「トラックみち」を押してください。その場所が目的地になります。'); };
   box.appendChild(b);
-  var n = document.createElement('div'); n.className = 'note'; n.textContent = 'Google マップで場所を開き、［共有］→「トラック道しるべ」を押すと、ここに戻って目的地になります。';
+  var n = document.createElement('div'); n.className = 'note'; n.textContent = 'Google マップで場所を開き、［共有］→「トラックみち」を押すと、ここに戻って目的地になります。';
   box.appendChild(n);
 }
 function onSearch(a, note){
