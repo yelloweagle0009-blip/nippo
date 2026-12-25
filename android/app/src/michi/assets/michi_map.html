@@ -88,7 +88,7 @@ var me = null, dest = null, destName = '', routeLayer = null, otherLayer = null,
     markLayer = L.layerGroup().addTo(map), avoidLayer = L.layerGroup().addTo(map), follow = true;
 var vias = [];          // 自分で決めた経由地 [[lat,lon],...]
 var origin = null, originLayer = null;   // 出発地（null なら今いる場所）
-var last = null, sel = 0;
+var last = null, sel = 0, avoLayer = null;
 function $(id){ return document.getElementById(id); }
 function togglePanel(){ var p = $('panel'); p.classList.toggle('min'); $('pt').textContent = p.classList.contains('min') ? '▲ 大きく' : '▼ 小さく'; }
 function locateMe(){ follow = true; if (me) map.setView(me.getLatLng(), 15); }
@@ -127,7 +127,8 @@ function makeRoute(){
 }
 var COL = {0:'#9e9e9e',1:'#c62828',2:'#f9a825',3:'#2e7d32',4:'#2e7d32',5:'#2e7d32'};
 function clearRoute(){
-  [routeLayer, otherLayer, wpLayer].forEach(function(l){ if (l) map.removeLayer(l); });
+  [routeLayer, otherLayer, wpLayer, avoLayer].forEach(function(l){ if (l) map.removeLayer(l); });
+  avoLayer = null;
   routeLayer = otherLayer = wpLayer = null; last = null;
   $('cands').innerHTML = ''; $('prof').innerHTML = ''; $('bGo').style.display = 'none'; $('bSave').style.display = 'none'; $('legend').style.display = 'none';
 }
@@ -140,6 +141,16 @@ function onRoute(r, s){
   var b = L.latLngBounds([]); r.cands.forEach(function(c){ b.extend(L.polyline(c.line).getBounds()); });
   map.fitBounds(b, {paddingTopLeft:[20,20], paddingBottomRight:[20,260]});
   drawCands();
+  // 規制で遠回りしたとき：避けた規制の場所に印を出す（データが間違いなら「ここは通れる」）
+  if (r.avoided && r.avoided.length){
+    avoLayer = L.layerGroup();
+    r.avoided.forEach(function(a){
+      L.marker([a.lat, a.lon], {icon: L.divIcon({className:'', html:'<div style="background:#c62828;color:#fff;font-weight:bold;border-radius:6px;padding:3px 6px;font-size:13px;white-space:nowrap;box-shadow:0 1px 4px #0006">⛔ ' + esc(a.what.split('（')[0]) + '</div>', iconAnchor:[10,10]})})
+        .bindPopup('<b>' + esc(a.what) + '</b><br>' + esc(a.place) + '<br>データ：' + esc(a.src) + '<br>この規制を避けたので、遠回りしました（+' + r.extraKm + 'km）。<br><button onclick="addMark(' + a.lat + ',' + a.lon + ',\'allow\');map.closePopup()">✅ ここは通れる（この規制を見ない）</button>')
+        .addTo(avoLayer);
+    });
+    avoLayer.addTo(map);
+  }
 }
 function drawCands(){
   var r = last; if (!r) return;
@@ -179,7 +190,8 @@ function drawCands(){
     + (r.cands.length > 1 ? '　<span style="color:#666;font-size:13px">候補を押すと切り替わります</span>' : '')
     + (c.up !== undefined ? '<br>上り合計 <b>' + c.up + 'm</b>・下り合計 ' + c.down + 'm・いちばん高い所 ' + c.top + 'm・いちばん急な坂 約' + c.maxGrade + '%（200mの平均）'
         + (c.km9 > 0 ? '（9%以上の坂 ' + c.km9 + 'km：紫の点線）' : '') : '')
-    + (r.blocked ? '<br><span style="font-size:13px">「通れない」「この道を通らない」で外した区間 ' + r.blocked + '</span>' : ''));
+    + (r.blocked ? '<br><span style="font-size:13px">「通れない」「この道を通らない」で外した区間 ' + r.blocked + '</span>' : '')
+    + (r.avoided && r.avoided.length ? '<br><span style="color:#c62828"><b>⛔ 規制を避けて +' + r.extraKm + 'km 遠回り</b>：' + r.avoided.map(function(a){ return esc(a.place) + ' ' + esc(a.what) + '（' + esc(a.src) + '）'; }).join('、') + '。データが間違いなら、赤い印を押して「ここは通れる」</span>' : ''));
   drawProfile(c);
   $('legend').style.display = 'block';
   $('bGo').style.display = 'inline-block';
@@ -312,7 +324,7 @@ function saveRoute(nm){
 }
 
 // ───── 書き込み ─────
-var TYPES = {block:['通れない','#c62828'], caution:['注意','#ef6c00'], memo:['メモ','#1565c0'], avoid:['この道を通らない','#6d4c41']};
+var TYPES = {block:['通れない','#c62828'], caution:['注意','#ef6c00'], memo:['メモ','#1565c0'], avoid:['この道を通らない','#6d4c41'], allow:['ここは通れる（規制を見ない）','#2e7d32']};
 function loadMarks(){
   markLayer.clearLayers(); avoidLayer.clearLayers();
   JSON.parse(Michi.marks()).forEach(function(m,i){
@@ -332,6 +344,7 @@ map.on('contextmenu', function(e){
     + '<button onclick="addMark(' + lat + ',' + lon + ',\'avoid\')">🚫 この道を通らない（同じ道を前後3kmずつ外す）</button>'
     + '<button onclick="addPlace(' + lat + ',' + lon + ',\'\')">★ 場所を登録（会社・車庫・積地など）</button>'
     + '<button onclick="addMark(' + lat + ',' + lon + ',\'block\')">⛔ 通れない（低い・狭い・曲がれない）</button>'
+    + '<button onclick="addMark(' + lat + ',' + lon + ',\'allow\')">✅ ここは通れる（高さ・重量・通行止めのデータが間違い）</button>'
     + '<button onclick="addMark(' + lat + ',' + lon + ',\'caution\')">⚠ 注意（坂・すれ違い困難など）</button>'
     + '<button onclick="addMark(' + lat + ',' + lon + ',\'memo\')">📝 メモ（卸先の入口・待機場所など）</button>'
     + '<button onclick="closeSheet()" style="background:#ddd">やめる</button>';
@@ -353,10 +366,10 @@ function setOrigin(lat, lon, name){
 }
 function closeSheet(){ $('sheet').style.display='none'; }
 function addMark(lat, lon, type){
-  var memo = type === 'avoid' ? '' : (prompt(TYPES[type][0] + '：ひとこと（空でもよい）', '') || '');
+  var memo = (type === 'avoid' || type === 'allow') ? '' : (prompt(TYPES[type][0] + '：ひとこと（空でもよい）', '') || '');
   Michi.addMark(lat, lon, type, memo); closeSheet(); loadMarks();
   say(TYPES[type][0] + 'を書き込みました。' + (type==='block' || type==='avoid' ? '次に道順を作るとき、その道を外します（茶色の点線）。' : ''));
-  if ((type === 'avoid' || type === 'block') && dest && last) makeRoute();
+  if ((type === 'avoid' || type === 'block' || type === 'allow') && dest && last) makeRoute();
 }
 function openSettings(){
   var v = JSON.parse(Michi.settings()), s = $('sheet');
