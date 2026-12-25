@@ -4,6 +4,7 @@ package jp.nippo.unkou;
 //  ・道順から 60m 以上離れた位置が2回続いたら「ルートから外れました」と声で知らせる
 //  ・今いる道が 3m未満・大型車通行止め・高さ制限（車より低い）なら声で知らせる
 //  ・自分で書いた「通れない」「注意」の地点の 200m 手前で知らせる（メモがあれば読み上げる）
+//  ・走った跡を残す（次に道順を作るとき、走ったことのある道を最優先にする）
 //  ・同じ知らせは 60 秒に1回まで。通知の「やめる」で止まる。目的地の 100m 以内に入ったら自分で止まる
 
 import android.Manifest;
@@ -85,7 +86,18 @@ public class MichiWatch extends Service implements LocationListener {
         super.onDestroy();
     }
 
-    @Override public void onLocationChanged(Location l) { check(l.getLatitude(), l.getLongitude()); }
+    double tLat = Double.NaN, tLon = Double.NaN; boolean newTrip = true;
+
+    @Override public void onLocationChanged(Location l) {
+        // 走った跡を残す（精度30m以内で、前の点から10m以上動いたとき）。次に道順を作るとき、走ったことのある道を優先する
+        if (!l.hasAccuracy() || l.getAccuracy() <= 30) {
+            if (Double.isNaN(tLat) || Graph.meters(tLat, tLon, l.getLatitude(), l.getLongitude()) >= 10) {
+                MichiCore.addTrackPoint(this, l.getLatitude(), l.getLongitude(), newTrip);
+                newTrip = false; tLat = l.getLatitude(); tLon = l.getLongitude();
+            }
+        }
+        check(l.getLatitude(), l.getLongitude());
+    }
     @Override public void onStatusChanged(String p, int s, Bundle e) { }
     @Override public void onProviderEnabled(String p) { }
     @Override public void onProviderDisabled(String p) { }

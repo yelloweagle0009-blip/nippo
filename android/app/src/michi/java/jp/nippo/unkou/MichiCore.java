@@ -55,6 +55,7 @@ final class MichiCore {
         v.avoidMotorway = p.getBoolean("avoidMotorway", true);
         v.avoidNarrow = p.getBoolean("avoidNarrow", true);
         v.avoidSteep = p.getBoolean("avoidSteep", true);
+        if (g != null && p.getBoolean("preferKnown", true)) v.known = known(c, g);
         v.when = Calendar.getInstance();
         if (g != null) {
             try {
@@ -71,6 +72,82 @@ final class MichiCore {
             } catch (Exception e) { log("書き込み|読めない|" + e); }
         }
         return v;
+    }
+
+    // ───────── 走った跡（ナビの見張り中の GPS。スマホの中だけに保存） ─────────
+    static final Object TLOCK = new Object();
+    static volatile boolean[] knownCache; static volatile long knownStamp = -1;
+
+    static java.io.File trackFile(Context c) { return new java.io.File(c.getFilesDir(), "tracks.txt"); }
+
+    /** 走った跡に1点足す（見張りから呼ぶ）。走りはじめは空行で区切る */
+    static void addTrackPoint(Context c, double lat, double lon, boolean newTrip) {
+        synchronized (TLOCK) {
+            try (java.io.FileWriter w = new java.io.FileWriter(trackFile(c), true)) {
+                if (newTrip) w.write("\n");
+                w.write(String.format(Locale.ROOT, "%.6f,%.6f\n", lat, lon));
+            } catch (Exception e) { log("走った跡|書けない|" + e); }
+        }
+    }
+
+    static java.util.List<double[]> readTracks(Context c) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        synchronized (TLOCK) {
+            java.io.File f = trackFile(c);
+            if (!f.exists()) return out;
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    line = line.trim();
+                    if (line.isEmpty()) { out.add(null); continue; }   // 区切り（前の点とつながない）
+                    String[] a = line.split(",");
+                    if (a.length == 2) out.add(new double[]{Double.parseDouble(a[0]), Double.parseDouble(a[1])});
+                }
+            } catch (Exception e) { log("走った跡|読めない|" + e); }
+        }
+        return out;
+    }
+
+    /** 走ったことのある区間（ファイルが変わったときだけ作り直す） */
+    static boolean[] known(Context c, Graph g) {
+        java.io.File f = trackFile(c);
+        long stamp = f.exists() ? f.length() : 0;
+        if (knownCache != null && knownStamp == stamp) return knownCache;
+        boolean[] k = new boolean[g.nEdges];
+        java.util.Set<Integer> s = g.matchTrack(readTracks(c));
+        for (int e : s) k[e] = true;
+        knownCache = k; knownStamp = stamp;
+        double km = 0; for (int e : s) km += g.eLen10[e] / 10000.0;
+        log(String.format(Locale.ROOT, "走った跡|当てはめた|%d区間|%.1fkm", s.size(), km));
+        return k;
+    }
+
+    /** 走ったことのある道の線（地図に描く） */
+    static JSONObject knownLines(Context c) {
+        JSONObject o = new JSONObject();
+        try {
+            Graph g = graph(c);
+            JSONArray lines = new JSONArray();
+            double km = 0;
+            if (g != null) {
+                boolean[] k = known(c, g);
+                for (int e = 0; e < g.nEdges; e++) {
+                    if (!k[e]) continue;
+                    km += g.eLen10[e] / 10000.0;
+                    JSONArray ps = new JSONArray();
+                    for (int j = 0; j < g.eGeoN[e]; j++) { int p = g.eGeo[e] + j; ps.put(new JSONArray().put(round(g.ptLat[p] / 1e6)).put(round(g.ptLon[p] / 1e6))); }
+                    lines.put(ps);
+                }
+            }
+            o.put("lines", lines).put("km", round1(km));
+        } catch (Exception e) { log("走った跡|描けない|" + e); }
+        return o;
+    }
+
+    static void clearTracks(Context c) {
+        synchronized (TLOCK) { trackFile(c).delete(); }
+        knownCache = null; knownStamp = -1;
+        log("走った跡|消した");
     }
 
     static JSONArray marks(Context c) {
@@ -115,9 +192,16 @@ final class MichiCore {
             }
         }
         Router router = new Router(g);
+        // 出発・経由地・目的地は、近くの点ではなく「道の上のその場所」から始める（近くの点へ回り込む遠回りをしない）
+        Router.End[] eS = new Router.End[pts.length], eT = new Router.End[pts.length];
+        for (int i = 0; i < pts.length; i++) {
+            eS[i] = router.end(pts[i][0], pts[i][1], v, true);
+            eT[i] = router.end(pts[i][0], pts[i][1], v, false);
+            if (eS[i] == null || eT[i] == null) { out.put("ok", false); out.put("msg", what[i] + "のそばに通れる道がありません"); return out; }
+        }
         List<Router.Route> list = new ArrayList<>();
-        if (nv == 0) list.addAll(router.alternatives(nodes[0], nodes[1], v, 3));
-        else { Router.Route r = router.routeVia(nodes, v); if (r != null) list.add(r); }
+        if (nv == 0) list.addAll(router.alternatives(eS[0], eT[1], v, 3));
+        else { Router.Route r = router.routeVia(eS, eT, v); if (r != null) list.add(r); }
         long ms = System.currentTimeMillis() - t0;
         if (list.isEmpty()) { out.put("ok", false); out.put("msg", "この車の大きさで通れる道順が見つかりません" + (v.blocked.isEmpty() ? "" : "（「通れない」「この道を通らない」の書き込みも外しています）")); return out; }
         cands = list; route = list.get(0); destLat = dLat; destLon = dLon; origLat = oLat; origLon = oLon;

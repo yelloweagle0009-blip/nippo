@@ -158,6 +158,21 @@ public class MichiActivity extends Activity implements LocationListener {
             } catch (Exception e) { MichiCore.log("試験|通らない道失敗|" + e); }
         }
         if (i.getBooleanExtra("test_useroute", false)) { js("useRoute(lst('routes')[0])"); MichiCore.log("試験|いつもの道を使う|" + MichiCore.list(this, "routes").length() + "件"); }
+        if (i.getBooleanExtra("test_clear_tracks", false)) MichiCore.clearTracks(this);
+        String tt = i.getStringExtra("test_track");
+        if (tt != null) {
+            // 試験：走った跡を入れる（見張りが残すのと同じ形。10m おきに点を足す）
+            double[] prev = null; int n = 0; boolean first = true;
+            for (String q2 : tt.split(";")) {
+                String[] xy = q2.split(","); double[] p = {Double.parseDouble(xy[0]), Double.parseDouble(xy[1])};
+                if (prev != null) {
+                    double dm = jp.michi.core.Graph.meters(prev[0], prev[1], p[0], p[1]); int k = Math.max(1, (int) (dm / 10));
+                    for (int j = 1; j < k; j++) { MichiCore.addTrackPoint(this, prev[0] + (p[0] - prev[0]) * j / k, prev[1] + (p[1] - prev[1]) * j / k, false); n++; }
+                }
+                MichiCore.addTrackPoint(this, p[0], p[1], first); first = false; n++; prev = p;
+            }
+            MichiCore.log("試験|走った跡を入れた|" + n + "点");
+        }
         if (i.getBooleanExtra("test_clear_marks", false)) { MichiCore.saveMarks(this, new JSONArray()); js("loadMarks()"); MichiCore.log("試験|書き込みを消した"); }
         String o = i.getStringExtra("test_origin"), d = i.getStringExtra("test_dest"), mk = i.getStringExtra("test_mark");
         if ("route".equals(mk) && MichiCore.route != null && MichiCore.route.line.size() > 3) {
@@ -262,6 +277,11 @@ public class MichiActivity extends Activity implements LocationListener {
 
         @JavascriptInterface public String avoidLines() { return MichiCore.avoidLines(MichiActivity.this).toString(); }
 
+        /** 走ったことのある道 {lines, km} */
+        @JavascriptInterface public String knownLines() { return MichiCore.knownLines(MichiActivity.this).toString(); }
+
+        @JavascriptInterface public void clearTracks() { MichiCore.clearTracks(MichiActivity.this); }
+
         @JavascriptInterface public void go(String url) {
             ui.post(() -> {
                 startWatch(false);
@@ -296,7 +316,7 @@ public class MichiActivity extends Activity implements LocationListener {
                 return new JSONObject().put("width", p.getFloat("width", 2.49f)).put("height", p.getFloat("height", 3.8f))
                         .put("weight", p.getFloat("weight", 20f)).put("large", p.getBoolean("large", true))
                         .put("avoidMotorway", p.getBoolean("avoidMotorway", true)).put("avoidNarrow", p.getBoolean("avoidNarrow", true))
-                        .put("avoidSteep", p.getBoolean("avoidSteep", true)).toString();
+                        .put("avoidSteep", p.getBoolean("avoidSteep", true)).put("preferKnown", p.getBoolean("preferKnown", true)).toString();
             } catch (Exception e) { return "{}"; }
         }
 
@@ -307,7 +327,7 @@ public class MichiActivity extends Activity implements LocationListener {
                         .putFloat("width", (float) o.getDouble("width")).putFloat("height", (float) o.getDouble("height"))
                         .putFloat("weight", (float) o.getDouble("weight")).putBoolean("large", o.getBoolean("large"))
                         .putBoolean("avoidMotorway", o.getBoolean("avoidMotorway")).putBoolean("avoidNarrow", o.getBoolean("avoidNarrow"))
-                        .putBoolean("avoidSteep", o.optBoolean("avoidSteep", true)).apply();
+                        .putBoolean("avoidSteep", o.optBoolean("avoidSteep", true)).putBoolean("preferKnown", o.optBoolean("preferKnown", true)).apply();
             } catch (Exception e) { MichiCore.log("設定|失敗|" + e); }
         }
 
