@@ -20,6 +20,8 @@ public final class Graph {
     public final int[] eGeo; public final short[] eGeoN;
     public final int[] ptLat, ptLon;
     public final short[] banT0, banT1; public final byte[] banDow, banKind;
+    /** 標高（0.1m単位。データに無ければ null）・区間のいちばん急な勾配（0.5%単位）・100mあたりの曲がり（度） */
+    public final int[] nodeZ10; public final byte[] eGrade, eCurve;
     /** 点ごとにつながる区間（CSR形式） */
     public final int[] adjStart, adj;
 
@@ -43,6 +45,12 @@ public final class Graph {
         }
         ptLat = new int[nPts]; ptLon = new int[nPts];
         for (int i = 0; i < nPts; i++) { ptLat[i] = b.getInt(); ptLon[i] = b.getInt(); }
+        if (b.remaining() >= 4 + nNodes * 2 + nEdges * 2 && b.get() == 'E' && b.get() == 'X' && b.get() == 'T' && b.get() == '1') {
+            nodeZ10 = new int[nNodes];
+            for (int i = 0; i < nNodes; i++) nodeZ10[i] = b.getShort() & 0xffff;
+            eGrade = new byte[nEdges]; b.get(eGrade);
+            eCurve = new byte[nEdges]; b.get(eCurve);
+        } else { nodeZ10 = null; eGrade = null; eCurve = null; }
         int[] deg = new int[nNodes + 1];
         for (int i = 0; i < nEdges; i++) { deg[eA[i]]++; deg[eB[i]]++; }
         adjStart = new int[nNodes + 1];
@@ -56,6 +64,13 @@ public final class Graph {
     }
 
     public static int u(byte v) { return v & 0xff; }
+
+    /** 区間のいちばん急な勾配（%）。データが無ければ 0 */
+    public double gradePct(int e) { return eGrade == null ? 0 : u(eGrade[e]) / 2.0; }
+    /** 区間の100mあたりの曲がり（度）。データが無ければ 0 */
+    public int curve(int e) { return eCurve == null ? 0 : u(eCurve[e]); }
+    /** 点の標高（m）。データが無ければ NaN */
+    public double z(int node) { return nodeZ10 == null ? Double.NaN : nodeZ10[node] / 10.0; }
 
     /** 2点間の距離（m）。緯度経度は度 */
     public static double meters(double lat1, double lon1, double lat2, double lon2) {

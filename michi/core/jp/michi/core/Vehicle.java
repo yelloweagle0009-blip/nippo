@@ -8,6 +8,7 @@ public final class Vehicle {
     public boolean large = true;          // 大型（大型車の通行止めを避ける）
     public boolean avoidMotorway = true;  // 高速・有料を使わない
     public boolean avoidNarrow = true;    // 3m〜5.5mの道もなるべく避ける
+    public boolean avoidSteep = true;     // 急な坂（勾配）と、きついカーブが続く道（峠のヘアピンなど）をなるべく避ける
     /** 規制の時間を判断する日時（null なら時間に関係なく全部避ける） */
     public Calendar when = null;
     /** 自分で「通れない」と書き込んだ地点のそばの区間（Graph.edgesNear で作る） */
@@ -61,6 +62,15 @@ public final class Vehicle {
         return true;
     }
 
+    /** 坂とカーブの重みの倍率（1以上）。勾配は国土地理院の標高タイル、カーブは道の形から計算したもの */
+    public static double steepK(Graph g, int e) {
+        double gr = g.gradePct(e), k = 1;
+        if (gr >= 12) k = 3.0; else if (gr >= 10) k = 2.0; else if (gr >= 8) k = 1.4; else if (gr >= 6) k = 1.15;
+        int cv = g.curve(e);
+        if (cv >= 180) k *= 1.8; else if (cv >= 90) k *= 1.3;
+        return k;
+    }
+
     /** 区間の重み（長さ×道の走りやすさ） */
     public double cost(Graph g, int e) {
         double len = g.eLen10[e] / 10.0, k;
@@ -73,6 +83,7 @@ public final class Vehicle {
         }
         int c = Graph.u(g.eCat[e]);
         if (c == Graph.CAT_KOKUDO) k *= 0.85; else if (c == Graph.CAT_KENDO) k *= 0.92;
+        if (avoidSteep) k *= steepK(g, e);
         if (penalty != null) k *= penalty[e];
         return len * k;
     }

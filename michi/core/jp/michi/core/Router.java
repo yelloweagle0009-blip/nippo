@@ -122,6 +122,40 @@ public final class Router {
         return out;
     }
 
+    /** 道順の高低差：{上りの合計m, 下りの合計m, いちばん急な勾配%, 最高地点の標高m, 6%以上の坂の長さm, 9%以上の坂の長さm}。標高が無ければ null */
+    public static double[] climb(Graph g, Route r) {
+        if (g.nodeZ10 == null || r.edges.isEmpty()) return null;
+        double up = 0, down = 0, maxG = 0, top = -1e9, s6 = 0, s9 = 0;
+        for (int k = 0; k < r.edges.size(); k++) {
+            int e = r.edges.get(k);
+            boolean f = r.forward.get(k);
+            double za = g.z(f ? g.eA[e] : g.eB[e]), zb = g.z(f ? g.eB[e] : g.eA[e]);
+            if (zb > za) up += zb - za; else down += za - zb;
+            top = Math.max(top, Math.max(za, zb));
+            double gr = g.gradePct(e), len = g.eLen10[e] / 10.0;
+            maxG = Math.max(maxG, gr);
+            if (gr >= 6) s6 += len;
+            if (gr >= 9) s9 += len;
+        }
+        return new double[]{up, down, maxG, top, s6, s9};
+    }
+
+    /** 道順の標高の断面：[ [出発からのkm, 標高m], ... ]（およそ step メートルおき） */
+    public static List<double[]> profile(Graph g, Route r, double step) {
+        List<double[]> out = new ArrayList<>();
+        if (g.nodeZ10 == null || r.edges.isEmpty()) return out;
+        double acc = 0, next = 0;
+        for (int k = 0; k < r.edges.size(); k++) {
+            int e = r.edges.get(k);
+            boolean f = r.forward.get(k);
+            int a = f ? g.eA[e] : g.eB[e], b = f ? g.eB[e] : g.eA[e];
+            if (acc >= next) { out.add(new double[]{acc / 1000, g.z(a)}); next = acc + step; }
+            acc += g.eLen10[e] / 10.0;
+            if (k == r.edges.size() - 1) out.add(new double[]{acc / 1000, g.z(b)});
+        }
+        return out;
+    }
+
     private double h(int node, double tLat, double tLon) {
         // 重みの最小は 0.8×0.85 なので、それを掛けて下回らないようにする
         return Graph.meters(g.nodeLat[node] / 1e6, g.nodeLon[node] / 1e6, tLat, tLon) * 0.68;
