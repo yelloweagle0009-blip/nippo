@@ -86,8 +86,20 @@ public class MichiActivity extends Activity implements LocationListener {
         js("say('Google マップの場所を調べています…')");
         bg.execute(() -> {
             JSONObject g = MichiCore.fromGoogle(text);
-            if (g == null) { js("say('⚠ 共有された文から場所が分かりませんでした。Google マップで場所を開いてから［共有］を押してください。')"); return; }
-            js("shared(" + g.optDouble("lat") + "," + g.optDouble("lon") + "," + q(g.optString("name")) + ")");
+            if (g != null && g.has("lat")) { js("shared(" + g.optDouble("lat") + "," + g.optDouble("lon") + "," + q(g.optString("name")) + ")"); return; }
+            if (g != null) {
+                // 位置がリンクに入っていなかった：名前・住所で探して、候補から選んでもらう
+                String qy = g.optString("query"), nm = g.optString("name");
+                JSONArray res = searchPlaces(qy);
+                String used = qy;
+                if (res.length() == 0 && !nm.isEmpty() && !nm.equals(qy)) { res = searchPlaces(nm); used = nm; }
+                MichiCore.log("共有|名前で探した|" + used + "|" + res.length() + "件");
+                js("document.getElementById('q').value=" + q(used) + ";document.getElementById('results').innerHTML='';onSearch(" + res + "," + q("Google マップのリンクに位置が入っていなかったので、「" + used + "」で探しました。合っているものを選んでください。") + ")");
+                return;
+            }
+            String head = text.replaceAll("https?://\\S+", "（リンク）").replace("\n", " ").trim();
+            if (head.length() > 60) head = head.substring(0, 60) + "…";
+            js("say(" + q("⚠ 共有された文から場所が分かりませんでした（届いた文：" + head + "）。上の欄で名前や住所を入れて探してください。") + ")");
         });
         return true;
     }
@@ -130,6 +142,8 @@ public class MichiActivity extends Activity implements LocationListener {
         if (i == null || i == lastHandled) return;
         lastHandled = i;
         if (handleShare(i)) return;
+        String tj = i.getStringExtra("test_js");
+        if (tj != null) { MichiCore.log("試験|画面の操作|" + tj.length()); js(tj); return; }
         String ts = i.getStringExtra("test_search");
         if (ts != null) { js("document.getElementById('q').value=" + q(ts) + ";doSearch()"); return; }
         String tav = i.getStringExtra("test_avoid");
@@ -211,11 +225,15 @@ public class MichiActivity extends Activity implements LocationListener {
             });
         }
 
-        @JavascriptInterface public void route(double dLat, double dLon, String viasJson, String destName) {
+        @JavascriptInterface public void route(double dLat, double dLon, String viasJson, String destName) { route2(Double.NaN, Double.NaN, dLat, dLon, viasJson, destName); }
+
+        /** 出発地を決めて道順を作る（oLat が NaN なら今いる場所から） */
+        @JavascriptInterface public void route2(double oLat, double oLon, double dLat, double dLon, String viasJson, String destName) {
             bg.execute(() -> {
                 try {
-                    if (Double.isNaN(myLat)) { js("onRoute(" + new JSONObject().put("ok", false).put("msg", "今いる場所がまだ分かりません（GPS を待っています）") + ")"); return; }
-                    JSONObject r = MichiCore.makeRoute(MichiActivity.this, myLat, myLon, dLat, dLon, new JSONArray(viasJson));
+                    boolean custom = !Double.isNaN(oLat);
+                    if (!custom && Double.isNaN(myLat)) { js("onRoute(" + new JSONObject().put("ok", false).put("msg", "今いる場所がまだ分かりません（GPS を待っています）。地図を長押しして「ここから出発」を選ぶと、そこから作れます") + ")"); return; }
+                    JSONObject r = MichiCore.makeRoute(MichiActivity.this, custom ? oLat : myLat, custom ? oLon : myLon, dLat, dLon, new JSONArray(viasJson), custom);
                     if (r.optBoolean("ok")) MichiCore.addHistory(MichiActivity.this, destName, dLat, dLon);
                     js("onRoute(" + r + ")");
                 } catch (Exception e) { js("onRoute({ok:false,msg:" + q(String.valueOf(e)) + "})"); }
@@ -277,7 +295,8 @@ public class MichiActivity extends Activity implements LocationListener {
             try {
                 return new JSONObject().put("width", p.getFloat("width", 2.49f)).put("height", p.getFloat("height", 3.8f))
                         .put("weight", p.getFloat("weight", 20f)).put("large", p.getBoolean("large", true))
-                        .put("avoidMotorway", p.getBoolean("avoidMotorway", true)).put("avoidNarrow", p.getBoolean("avoidNarrow", true)).toString();
+                        .put("avoidMotorway", p.getBoolean("avoidMotorway", true)).put("avoidNarrow", p.getBoolean("avoidNarrow", true))
+                        .put("avoidSteep", p.getBoolean("avoidSteep", true)).toString();
             } catch (Exception e) { return "{}"; }
         }
 
@@ -287,7 +306,8 @@ public class MichiActivity extends Activity implements LocationListener {
                 MichiCore.prefs(MichiActivity.this).edit()
                         .putFloat("width", (float) o.getDouble("width")).putFloat("height", (float) o.getDouble("height"))
                         .putFloat("weight", (float) o.getDouble("weight")).putBoolean("large", o.getBoolean("large"))
-                        .putBoolean("avoidMotorway", o.getBoolean("avoidMotorway")).putBoolean("avoidNarrow", o.getBoolean("avoidNarrow")).apply();
+                        .putBoolean("avoidMotorway", o.getBoolean("avoidMotorway")).putBoolean("avoidNarrow", o.getBoolean("avoidNarrow"))
+                        .putBoolean("avoidSteep", o.optBoolean("avoidSteep", true)).apply();
             } catch (Exception e) { MichiCore.log("設定|失敗|" + e); }
         }
 
@@ -299,49 +319,72 @@ public class MichiActivity extends Activity implements LocationListener {
         @JavascriptInterface public void search(String text) {
             bg.execute(() -> {
                 JSONArray out = new JSONArray();
+                String note = "";
                 try {
                     if (text.contains("google.") || text.contains("goo.gl")) {
                         JSONObject g = MichiCore.fromGoogle(text);
-                        if (g != null) out.put(new JSONObject().put("title", g.getString("name")).put("sub", "Google マップのリンク")
+                        if (g != null && g.has("lat")) out.put(new JSONObject().put("title", g.getString("name")).put("sub", "Google マップのリンク")
                                 .put("lat", g.getDouble("lat")).put("lon", g.getDouble("lon")).put("src", "google"));
-                    } else {
-                        try {
-                            JSONArray a = new JSONArray(MichiCore.http("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + URLEncoder.encode(text, "UTF-8"), 10000));
-                            for (int i = 0; i < a.length() && i < 12; i++) {
-                                JSONObject f = a.getJSONObject(i);
-                                JSONArray c = f.getJSONObject("geometry").getJSONArray("coordinates");
-                                out.put(new JSONObject().put("title", f.getJSONObject("properties").optString("title")).put("sub", "住所・地名（国土地理院）")
-                                        .put("lat", c.getDouble(1)).put("lon", c.getDouble(0)).put("src", "gsi"));
-                            }
-                        } catch (Exception e) { MichiCore.log("検索|国土地理院|" + e); }
-                        try {
-                            // 山梨県のまわりを先に出す（viewbox は優先するだけで、外も出る）
-                            JSONArray a = new JSONArray(MichiCore.http("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=jp&limit=10&accept-language=ja"
-                                    + "&viewbox=138.2,35.9,139.2,35.2&q=" + URLEncoder.encode(text, "UTF-8"), 10000));
-                            for (int i = 0; i < a.length(); i++) {
-                                JSONObject f = a.getJSONObject(i);
-                                String nm = f.optString("name");
-                                String disp = f.optString("display_name");
-                                if (nm.isEmpty()) nm = disp.split(",")[0];
-                                // 表示名は「名前, 道, 町, 市, 県, 郵便番号, 日本」の順なので、後ろを短くして添える
-                                String[] parts = disp.split(",\\s*");
-                                StringBuilder sub = new StringBuilder();
-                                for (int k = parts.length - 1; k >= 1 && sub.length() < 30; k--) {
-                                    String pp = parts[k].trim();
-                                    if (pp.equals("日本") || pp.matches("\\d{3}-\\d{4}")) continue;
-                                    sub.insert(0, pp + " ");
-                                }
-                                out.put(new JSONObject().put("title", nm).put("sub", sub.toString().trim() + "（OpenStreetMap）")
-                                        .put("lat", f.getDouble("lat")).put("lon", f.getDouble("lon")).put("src", "osm"));
-                            }
-                        } catch (Exception e) { MichiCore.log("検索|OpenStreetMap|" + e); }
-                    }
+                        else if (g != null) {
+                            out = searchPlaces(g.optString("query"));
+                            note = "Google マップのリンクに位置が入っていなかったので、「" + g.optString("query") + "」で探しました。";
+                        }
+                    } else out = searchPlaces(text);
                 } catch (Exception e) { MichiCore.log("検索|失敗|" + e); }
-                int gsi = 0, osm = 0, ggl = 0;
-                for (int i = 0; i < out.length(); i++) { String sc = out.optJSONObject(i).optString("src"); if (sc.equals("gsi")) gsi++; else if (sc.equals("osm")) osm++; else ggl++; }
-                MichiCore.log("検索|結果|国土地理院" + gsi + "|OpenStreetMap" + osm + "|Google" + ggl);
-                js("onSearch(" + out + ")");
+                js("onSearch(" + out + "," + q(note) + ")");
             });
         }
+
+        /** Google マップのアプリで探す（見つけたら［共有］→「トラック道しるべ」で戻ってもらう） */
+        @JavascriptInterface public void googleSearch(String text) {
+            ui.post(() -> {
+                try {
+                    Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(text + " 山梨県", "UTF-8")));
+                    it.setPackage("com.google.android.apps.maps");
+                    try { startActivity(it); } catch (Exception e) { it.setPackage(null); startActivity(it); }
+                    MichiCore.log("検索|Googleマップで探す|" + text);
+                } catch (Exception e) { MichiCore.log("検索|Googleマップを開けない|" + e); }
+            });
+        }
+    }
+
+    /** 名前・住所で探す（住所・地名＝国土地理院、会社・お店など＝OpenStreetMap の Nominatim）。[{title, sub, lat, lon, src}] */
+    JSONArray searchPlaces(String text) {
+        JSONArray out = new JSONArray();
+        if (text == null || text.trim().isEmpty()) return out;
+        try {
+            JSONArray a = new JSONArray(MichiCore.http("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + URLEncoder.encode(text, "UTF-8"), 10000));
+            for (int i = 0; i < a.length() && i < 12; i++) {
+                JSONObject f = a.getJSONObject(i);
+                JSONArray c = f.getJSONObject("geometry").getJSONArray("coordinates");
+                out.put(new JSONObject().put("title", f.getJSONObject("properties").optString("title")).put("sub", "住所・地名（国土地理院）")
+                        .put("lat", c.getDouble(1)).put("lon", c.getDouble(0)).put("src", "gsi"));
+            }
+        } catch (Exception e) { MichiCore.log("検索|国土地理院|" + e); }
+        try {
+            // 山梨県のまわりを先に出す（viewbox は優先するだけで、外も出る）
+            JSONArray a = new JSONArray(MichiCore.http("https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=jp&limit=10&accept-language=ja"
+                    + "&viewbox=138.2,35.9,139.2,35.2&q=" + URLEncoder.encode(text, "UTF-8"), 10000));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject f = a.getJSONObject(i);
+                String nm = f.optString("name");
+                String disp = f.optString("display_name");
+                if (nm.isEmpty()) nm = disp.split(",")[0];
+                // 表示名は「名前, 道, 町, 市, 県, 郵便番号, 日本」の順なので、後ろを短くして添える
+                String[] parts = disp.split(",\\s*");
+                StringBuilder sub = new StringBuilder();
+                for (int k = parts.length - 1; k >= 1 && sub.length() < 30; k--) {
+                    String pp = parts[k].trim();
+                    if (pp.equals("日本") || pp.matches("\\d{3}-\\d{4}")) continue;
+                    sub.insert(0, pp + " ");
+                }
+                out.put(new JSONObject().put("title", nm).put("sub", sub.toString().trim() + "（OpenStreetMap）")
+                        .put("lat", f.getDouble("lat")).put("lon", f.getDouble("lon")).put("src", "osm"));
+            }
+        } catch (Exception e) { MichiCore.log("検索|OpenStreetMap|" + e); }
+        int gsi = 0, osm = 0;
+        for (int i = 0; i < out.length(); i++) { String sc = out.optJSONObject(i).optString("src"); if (sc.equals("gsi")) gsi++; else if (sc.equals("osm")) osm++; }
+        MichiCore.log("検索|結果|国土地理院" + gsi + "|OpenStreetMap" + osm + "|Google0");
+        return out;
     }
 }

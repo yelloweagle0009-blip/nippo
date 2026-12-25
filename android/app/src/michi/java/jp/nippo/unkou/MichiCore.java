@@ -54,6 +54,7 @@ final class MichiCore {
         v.large = p.getBoolean("large", true);
         v.avoidMotorway = p.getBoolean("avoidMotorway", true);
         v.avoidNarrow = p.getBoolean("avoidNarrow", true);
+        v.avoidSteep = p.getBoolean("avoidSteep", true);
         v.when = Calendar.getInstance();
         if (g != null) {
             try {
@@ -86,6 +87,10 @@ final class MichiCore {
      * 候補ごとに、画面に描く線・道幅ごとの区間・Google マップの経由地と URL・道幅別の距離・どこを通るか（地名）
      */
     static JSONObject makeRoute(Context c, double oLat, double oLon, double dLat, double dLon, JSONArray vias) throws Exception {
+        return makeRoute(c, oLat, oLon, dLat, dLon, vias, false);
+    }
+
+    static JSONObject makeRoute(Context c, double oLat, double oLon, double dLat, double dLon, JSONArray vias, boolean customOrigin) throws Exception {
         JSONObject out = new JSONObject();
         Graph g = graph(c);
         if (g == null) { out.put("ok", false); out.put("msg", "道のデータが読めません: " + loadError); return out; }
@@ -139,10 +144,28 @@ final class MichiCore {
             o.put("km", round1(r.meters / 1000));
             o.put("kmByWidth", new JSONArray().put(round1(km[0])).put(round1(km[1])).put(round1(km[2])).put(round1(km[3])).put(round1(km[4])).put(round1(km[5])));
             o.put("line", line); o.put("seg", seg); o.put("wps", wp);
-            o.put("url", Router.googleUrl(oLat, oLon, dLat, dLon, wps, false));
+            o.put("url", Router.googleUrl(oLat, oLon, dLat, dLon, wps, customOrigin));
+            // 高低差：上り・下りの合計、いちばん急な勾配、標高の断面、急な坂（9%以上）ときついカーブの区間
+            double[] cl = Router.climb(g, r);
+            if (cl != null) {
+                o.put("up", Math.round(cl[0])).put("down", Math.round(cl[1])).put("maxGrade", round1(cl[2])).put("top", Math.round(cl[3]))
+                        .put("km6", round1(cl[4] / 1000)).put("km9", round1(cl[5] / 1000));
+                JSONArray pr = new JSONArray();
+                for (double[] q : Router.profile(g, r, Math.max(100, r.meters / 120))) pr.put(new JSONArray().put(round1(q[0])).put(Math.round(q[1])));
+                o.put("profile", pr);
+                JSONArray steep = new JSONArray();
+                for (int e : r.edges) {
+                    if (g.gradePct(e) < 9 && g.curve(e) < 180) continue;
+                    JSONArray ps = new JSONArray();
+                    for (int j = 0; j < g.eGeoN[e]; j++) { int pp = g.eGeo[e] + j; ps.put(new JSONArray().put(round(g.ptLat[pp] / 1e6)).put(round(g.ptLon[pp] / 1e6))); }
+                    steep.put(new JSONObject().put("p", ps).put("g", round1(g.gradePct(e))).put("c", g.curve(e)));
+                }
+                o.put("steep", steep);
+            }
             o.put("label", labels[ci]);
             arr.put(o);
             log(String.format(Locale.ROOT, "候補|%d|%.1fkm|3-5.5m %.1fkm|経由地%d|%s", ci + 1, r.meters / 1000, km[2], wps.size(), labels[ci]));
+            if (cl != null) log(String.format(Locale.ROOT, "高低差|%d|上り%.0fm|下り%.0fm|最大%.1f%%|最高%.0fm|9%%以上%.1fkm", ci + 1, cl[0], cl[1], cl[2], cl[3], cl[5] / 1000));
         }
         JSONObject first = arr.getJSONObject(0);
         out.put("ok", true);
@@ -213,10 +236,12 @@ final class MichiCore {
         } catch (Exception e) { log("地名|取れない|" + e); return null; }
     }
 
-    static String http(String url, int timeout) throws Exception {
+    static String http(String url, int timeout) throws Exception { return http(url, timeout, "TruckMichishirube/0.7 (Android; personal use)"); }
+
+    static String http(String url, int timeout, String ua) throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
         c.setConnectTimeout(timeout); c.setReadTimeout(timeout);
-        c.setRequestProperty("User-Agent", "TruckMichishirube/0.7 (Android; personal use)");
+        c.setRequestProperty("User-Agent", ua);
         c.setRequestProperty("Accept-Language", "ja");
         try (InputStream in = c.getInputStream()) {
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
@@ -269,42 +294,102 @@ final class MichiCore {
     // ───────── Google マップの場所（共有・リンク）から緯度経度を取り出す ─────────
     static final java.util.regex.Pattern URL_RE = java.util.regex.Pattern.compile("https?://[^\\s]+");
 
-    /** 文の中の Google マップのリンクをたどって {lat, lon, name} にする。取れなければ null */
+    /**
+     * 文の中の Google マップのリンクをたどって {lat, lon, name} にする。
+     * 位置が取れないときは {query: 名前や住所} を返す（呼んだ側が名前で探して、候補を出す）。何も無ければ null。
+     *  1) たどった URL のどれかに緯度経度があればそれ（!3d!4d → q= → @）
+     *  2) 無ければ、URL の中の場所の番号（ftid の後ろ半分＝cid）で Google マップの埋め込みページを開き、その場所の緯度経度を読む
+     *     （Google マップのアプリの［共有］のリンクは、会社・お店だと緯度経度が URL に入らないため。12/25 勝山で取れなかった）
+     *  3) それも無ければ、共有された文の名前・住所、URL の q= や /maps/place/名前 で探す
+     */
     static JSONObject fromGoogle(String text) {
+        String name = "", query = "";
         try {
             java.util.regex.Matcher m = URL_RE.matcher(text);
-            if (!m.find()) return null;
-            String url = m.group();
-            String name = text.replace(url, "").trim();
-            int nl = name.indexOf('\n'); if (nl > 0) name = name.substring(0, nl).trim();
-            for (int hop = 0; hop < 6; hop++) {
-                JSONObject got = parseGoogle(url);
-                if (got != null) {
-                    if (got.optString("name").isEmpty() && !name.isEmpty()) got.put("name", name);
-                    if (got.optString("name").isEmpty()) got.put("name", "Google マップの場所");
-                    log("Google|取れた|" + got.getDouble("lat") + "|" + got.getDouble("lon") + "|" + got.getString("name"));
-                    return got;
-                }
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-                c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) TruckMichishirube/0.7");
-                int code = c.getResponseCode();
-                String loc = c.getHeaderField("Location");
-                c.disconnect();
-                log("Google|たどる|" + code + "|" + (loc == null ? "-" : loc.replaceAll("[?&].*", "")));
-                if (loc == null) break;
-                if (loc.startsWith("/")) loc = new java.net.URL(new java.net.URL(url), loc).toString();
-                if (loc.contains("consent.google.") && loc.contains("continue=")) {
-                    String cont = loc.substring(loc.indexOf("continue=") + 9);
-                    int amp = cont.indexOf('&'); if (amp > 0) cont = cont.substring(0, amp);
-                    loc = java.net.URLDecoder.decode(cont, "UTF-8");
-                }
-                url = loc;
+            java.util.List<String> urls = new java.util.ArrayList<>();
+            while (m.find()) urls.add(m.group());
+            StringBuilder rest = new StringBuilder();
+            for (String line : text.split("\\n")) {
+                String t = URL_RE.matcher(line).replaceAll("").trim();
+                if (t.isEmpty()) continue;
+                if (name.isEmpty()) name = t; else if (rest.length() == 0) rest.append(t);
             }
+            query = rest.length() > 0 ? rest.toString() : name;   // 2行目（住所のことが多い）を先に、無ければ名前
+            log("Google|共有の文|URL" + urls.size() + "|名前=" + name + "|2行目=" + rest);
+            String cid = null, urlName = "", urlQ = "";
+            for (String u0 : urls) {
+                String url = u0;
+                for (int hop = 0; hop < 8 && url != null; hop++) {
+                    JSONObject got = parseGoogle(url);
+                    java.util.regex.Matcher fm = G_FTID.matcher(url);
+                    if (fm.find() && cid == null) cid = new java.math.BigInteger(fm.group(2).substring(2), 16).toString();
+                    java.util.regex.Matcher cm = G_CID.matcher(url);
+                    if (cm.find() && cid == null) cid = cm.group(1);
+                    java.util.regex.Matcher nm = G_NAME.matcher(url);
+                    if (nm.find() && urlName.isEmpty()) urlName = dec(nm.group(1));
+                    java.util.regex.Matcher qm = G_QTEXT.matcher(url);
+                    if (qm.find() && urlQ.isEmpty()) urlQ = dec(qm.group(1));
+                    if (got != null) return done(got, name.isEmpty() ? urlName : name, "URL");
+                    url = next(url);
+                }
+            }
+            if (cid != null) {
+                try {
+                    String html = http("https://www.google.com/maps?cid=" + cid + "&output=embed", 10000, BROWSER_UA);
+                    java.util.regex.Matcher em = G_EMBED.matcher(html);
+                    if (em.find()) {
+                        double lon = Double.parseDouble(em.group(1)), lat = Double.parseDouble(em.group(2));
+                        if (lat > 20 && lat < 46 && lon > 122 && lon < 154)
+                            return done(new JSONObject().put("lat", lat).put("lon", lon).put("name", ""), name.isEmpty() ? urlName : name, "埋め込み");
+                    }
+                    log("Google|埋め込み|位置が無い|" + html.length());
+                } catch (Exception e) { log("Google|埋め込み|失敗|" + e); }
+            }
+            if (query.isEmpty()) query = !urlQ.isEmpty() ? urlQ : urlName;
+            if (name.isEmpty()) name = !urlName.isEmpty() ? urlName : urlQ;
         } catch (Exception e) { log("Google|失敗|" + e); }
-        return null;
+        if (query.isEmpty()) return null;
+        log("Google|名前で探す|" + query);
+        try { return new JSONObject().put("query", query).put("name", name); } catch (Exception e) { return null; }
     }
+
+    static JSONObject done(JSONObject got, String name, String how) throws Exception {
+        if (got.optString("name").isEmpty()) got.put("name", name.isEmpty() ? "Google マップの場所" : name);
+        log("Google|取れた|" + got.getDouble("lat") + "|" + got.getDouble("lon") + "|" + got.getString("name") + "|" + how);
+        return got;
+    }
+
+    static String dec(String s) {
+        try { return java.net.URLDecoder.decode(s.replace("+", " "), "UTF-8").trim(); } catch (Exception e) { return s; }
+    }
+
+    static final String BROWSER_UA = "Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
+
+    /** リンクの転送先（無ければ null） */
+    static String next(String url) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(8000); c.setReadTimeout(8000);
+        c.setRequestProperty("User-Agent", BROWSER_UA);
+        c.setRequestProperty("Accept-Language", "ja");
+        int code = c.getResponseCode();
+        String loc = c.getHeaderField("Location");
+        c.disconnect();
+        log("Google|たどる|" + code + "|" + (loc == null ? "-" : loc.replaceAll("[?&](g_ep|utm_source|entry|coh|g_st|skid)=[^&]*", "").substring(0, Math.min(200, loc.length()))));
+        if (loc == null) return null;
+        if (loc.startsWith("/")) loc = new java.net.URL(new java.net.URL(url), loc).toString();
+        if (loc.contains("consent.google.") && loc.contains("continue=")) {
+            String cont = loc.substring(loc.indexOf("continue=") + 9);
+            int amp = cont.indexOf('&'); if (amp > 0) cont = cont.substring(0, amp);
+            loc = java.net.URLDecoder.decode(cont, "UTF-8");
+        }
+        return loc;
+    }
+
+    static final java.util.regex.Pattern G_FTID = java.util.regex.Pattern.compile("(0x[0-9a-fA-F]+)(?::|%3A)(0x[0-9a-fA-F]+)");
+    static final java.util.regex.Pattern G_CID = java.util.regex.Pattern.compile("[?&]cid=(\\d+)");
+    static final java.util.regex.Pattern G_QTEXT = java.util.regex.Pattern.compile("[?&](?:q|query)=([^&]+)");
+    static final java.util.regex.Pattern G_EMBED = java.util.regex.Pattern.compile("\\[\\[\\[[0-9.]+,(-?[0-9]+\\.[0-9]+),(-?[0-9]+\\.[0-9]+)\\]");
 
     static final java.util.regex.Pattern G_34 = java.util.regex.Pattern.compile("!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)");
     static final java.util.regex.Pattern G_AT = java.util.regex.Pattern.compile("@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)");
