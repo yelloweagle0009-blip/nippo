@@ -135,5 +135,18 @@ logwait "走った道|" 30
 sleep 4; shot known
 adb logcat -d -s michi > out/log17.txt
 adb shell am start $A --ez test_clear_tracks true >/dev/null
-cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt out/log16.txt out/log17.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地|走った" >> out/result.txt
+sleep 2
+# 18) 石和：国道411号の甲運橋（OpenStreetMap で重量制限14t）を避けて遠回りしたとき、その理由を出すか。
+#     「ここは通れる」を書くと甲運橋を通るか
+adb logcat -c
+adb shell am start $A --ez test_clear_marks true --es test_origin 35.6513,138.6250 --es test_dest 35.6505,138.6420 --es test_near 35.65132,138.63299
+logwait "試験|近く|" 180
+sleep 5; shot avoided
+adb shell am start $A --es test_mark 35.65132,138.63299,allow >/dev/null
+sleep 2
+adb shell am start $A --es test_origin 35.6513,138.6250 --es test_dest 35.6505,138.6420 --es test_near 35.65132,138.63299
+for k in $(seq 1 120); do [ "$(adb logcat -d -s michi | grep -c '試験|近く|1|')" -ge 2 ] && break; sleep 1; done
+adb logcat -d -s michi > out/log18.txt
+adb shell am start $A --ez test_clear_marks true >/dev/null
+cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt out/log16.txt out/log17.txt out/log18.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地|走った|規制" >> out/result.txt
 tail -80 out/result.txt
