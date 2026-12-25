@@ -57,7 +57,7 @@ public class MichiWatch extends Service implements LocationListener {
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, MichiWatch.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "watch") : new Notification.Builder(this);
         Notification n = nb.setSmallIcon(android.R.drawable.ic_menu_mylocation)
-                .setContentTitle("道しるべが見張っています")
+                .setContentTitle("トラックみちが見張っています")
                 .setContentText("ルートから外れたら・細い道に近づいたら声で知らせます")
                 .addAction(new Notification.Action.Builder(null, "やめる", stop).build())
                 .setOngoing(true).build();
@@ -114,7 +114,7 @@ public class MichiWatch extends Service implements LocationListener {
         }
         if (r != null) {
             double d = distToLine(r.line, lat, lon);
-            if (d > 60) { if (++offCount >= 2) say("off", "道しるべのルートから外れました", said); }
+            if (d > 60) { if (++offCount >= 2) say("off", "ルートから外れました", said); }
             else offCount = 0;
         }
         if (g != null) {
