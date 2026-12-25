@@ -137,6 +137,34 @@ public class CoreTest {
             if (rv != null) for (double[] p : rv.line) nv = Math.min(nv, Graph.meters(p[0], p[1], 35.61614, 138.69351));
             ok(rv != null && nv < 100, String.format(Locale.ROOT, "経由地（御坂みちの入口）を通る（%.1fkm、経由地まで %.0fm）", rv == null ? -1 : rv.meters / 1000, nv));
         }
+        // 標高：国土地理院の標高 API（getelevation.php、1m レーザ）で確かめた値と、いちばん近い道の点の標高を比べる
+        {
+            ok(g.nodeZ10 != null, "標高・坂・カーブのデータが入っている");
+            if (g.nodeZ10 != null) {
+                double[][] zs = {{35.66655, 138.56850, 274.6, 15}, {35.49830, 138.76850, 857, 15}, {35.60840, 138.46500, 286, 15}};
+                String[] zn = {"甲府駅", "河口湖駅", "南アルプス市役所"};
+                for (int i = 0; i < zs.length; i++) {
+                    int n = g.nearestNode(zs[i][0], zs[i][1], truck);
+                    double d = Graph.meters(zs[i][0], zs[i][1], g.nodeLat[n] / 1e6, g.nodeLon[n] / 1e6);
+                    ok(Math.abs(g.z(n) - zs[i][2]) <= zs[i][3], String.format(Locale.ROOT, "%sのそばの道の標高 %.1fm（国土地理院 %.1fm、点まで %.0fm）", zn[i], g.z(n), zs[i][2], d));
+                }
+                int s = g.nearestNode(35.60840, 138.46500, truck), t = g.nearestNode(35.47860, 138.73030, truck);
+                for (int pass = 0; pass < 2; pass++) {
+                    Vehicle tv = new Vehicle(); tv.avoidSteep = pass == 1;
+                    List<Router.Route> cs = r.alternatives(s, t, tv, 3);
+                    for (int k = 0; k < cs.size(); k++) {
+                        Router.Route rk = cs.get(k);
+                        double[] cl = Router.climb(g, rk);
+                        double near = 1e9;
+                        for (double[] p : rk.line) near = Math.min(near, Graph.meters(p[0], p[1], 35.53524, 138.598192));
+                        System.out.printf(Locale.ROOT, "  坂を%s 候補%d %.1fkm 上り%.0fm 下り%.0fm 最大%.1f%% 最高%.0fm 6%%以上%.1fkm 9%%以上%.1fkm（精進湖線の点まで %.0fm）%n",
+                                pass == 1 ? "避ける" : "見ない", k + 1, rk.meters / 1000, cl[0], cl[1], cl[2], cl[3], cl[4] / 1000, cl[5] / 1000, near);
+                    }
+                }
+                int steep = 0; for (int e = 0; e < g.nEdges; e++) if (g.gradePct(e) >= 15 && (g.eFlags[e] & 48) == 0 && Graph.u(g.eW[e]) >= 3) steep++;
+                System.out.println("  幅5.5m以上で勾配15%以上の区間（多すぎるなら標高の計算がおかしい）：" + steep);
+            }
+        }
         System.out.println(ng == 0 ? "合格" : "不合格 " + ng + " 件");
         System.exit(ng == 0 ? 0 : 1);
     }
