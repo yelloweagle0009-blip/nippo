@@ -23,6 +23,8 @@ jobs:
           path: cache
           key: michi-rdcl-v1-${{ github.run_id }}
           restore-keys: michi-rdcl-v1-
+      - name: 標高タイルを読む道具
+        run: pip install --quiet pillow || true
       - name: 道のデータを作る（国土地理院・JARTIC・OpenStreetMap）
         run: |
           set -o pipefail
@@ -135,7 +137,7 @@ jobs:
           def rd(n):
               try: return open('out/' + n, encoding='utf-8', errors='replace').read()
               except Exception: return ''
-          t5, t6, t7, t8, t9, t10, t11 = (rd('log%d.txt' % k) for k in range(5, 12))
+          t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15 = (rd('log%d.txt' % k) for k in range(5, 16))
           n5 = re.findall(r'候補(\d+)本', t5)
           near5 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t5)]
           chk(bool(n5) and int(n5[-1]) >= 2, '道順の候補が2本以上出た（' + ' / '.join(n5) + '本）')
@@ -163,6 +165,16 @@ jobs:
           g10, g11 = near_kofu(t10), near_kofu(t11)
           chk(g10 is not None and g10[0] < 400 and '画面|目的地|' in t10, 'Google マップの短いリンクの「共有」で、甲府駅が目的地になった（' + str(g10) + '）')
           chk(g11 is not None and g11[0] < 400 and '甲府駅' in g11[1], 'Google マップの長いリンクの「共有」で、名前つきで目的地になった（' + str(g11) + '）')
+          g12 = near_kofu(t12)
+          chk(g12 is not None and g12[0] < 400 and '埋め込み' in t12 and '画面|目的地|' in t12, '緯度経度の無い Google マップのリンク（会社・お店の［共有］の形）でも、場所の番号から甲府駅が目的地になった（' + str(g12) + '）')
+          n13 = re.findall(r'共有\|名前で探した\|([^|]*)\|(\d+)件', t13)
+          chk(bool(n13) and int(n13[-1][1]) >= 1 and '検索の表示|' in t13, '位置の無いリンクでも、名前（山梨県庁）で探して候補を出した（' + str(n13) + '）')
+          o14 = re.findall(r'出発地\|([^\n]*)', t14)
+          k14 = re.findall(r'道順\|作った\|([0-9.]+)km', t14)
+          h14 = re.findall(r'高低差\|(\d+)\|上り(\d+)m\|下り(\d+)m\|最大([0-9.]+)%', t14)
+          chk(bool(o14) and '試験の出発地' in o14[0] and bool(k14), '地図で決めた出発地から道順を作れた（' + str(o14[:1]) + ' ' + str(k14) + 'km）')
+          chk(bool(h14) and all(int(x[1]) > 0 for x in h14), '候補ごとに上り・下りの合計と、いちばん急な坂を出した（' + str(h14) + '）')
+          chk('検索の表示|0件' in t15, '見つからない名前では「Google マップで探す」を出した')
           sys.exit(0 if ok else 1)
           PY
       - name: 試験の結果を michi-data ブランチに足す
@@ -180,4 +192,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete michi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外した道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院・JARTIC（加工して作成）・© OpenStreetMap contributors"
+          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外し、急な坂・きついカーブをなるべく避けた道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院（道路中心線・標高タイル）・JARTIC（加工して作成）・© OpenStreetMap contributors"
