@@ -137,7 +137,7 @@ jobs:
           def rd(n):
               try: return open('out/' + n, encoding='utf-8', errors='replace').read()
               except Exception: return ''
-          t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17 = (rd('log%d.txt' % k) for k in range(5, 18))
+          t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18 = (rd('log%d.txt' % k) for k in range(5, 19))
           n5 = re.findall(r'候補(\d+)本', t5)
           near5 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t5)]
           chk(bool(n5) and int(n5[-1]) >= 2, '道順の候補が2本以上出た（' + ' / '.join(n5) + '本）')
@@ -182,6 +182,11 @@ jobs:
           chk(bool(k17) and int(k17[-1][0]) >= 10, '走った跡を道に当てはめた（' + str(k17[-1:]) + '）')
           chk(bool(n17) and n17[0] < 30, '旧道を走った跡があると、次のおすすめは旧道を通った（旧道の点まで ' + str(n17) + 'm）')
           chk('走った道|' in t17, '地図に走った道を出せた')
+          a18 = re.findall(r'規制で遠回り\|([^|]*)\|([^|]*)\|([^|]*)\|\+([0-9.]+)km', t18)
+          n18 = [int(x) for x in re.findall(r'試験\|近く\|1\|(\d+)', t18)]
+          chk(any('重量制限 14t' in x[0] for x in a18), '石和で遠回りした理由（甲運橋の重量制限14t、OpenStreetMap）を出した（' + str(a18) + '）')
+          k18 = re.findall(r'試験\|道順\|true\|([0-9.]+)', t18)
+          chk(len(n18) >= 2 and len(k18) >= 2 and float(k18[-1]) < float(k18[0]) and n18[-1] < 30, '「ここは通れる」を書くと甲運橋を通って短くなった（' + str(k18) + 'km、甲運橋まで ' + str(n18) + 'm）')
           sys.exit(0 if ok else 1)
           PY
       - name: 試験の結果を michi-data ブランチに足す
