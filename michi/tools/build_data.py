@@ -349,8 +349,10 @@ for el in osm.get('elements', []):
     if re.match(r'^(motorway|trunk|primary)(_link)?$', tg.get('highway', '')):
         # 幹線（バイパスなど）。国土地理院のデータでは旧道も「国道」のままのことがあるので、OpenStreetMap の道の格で見分ける
         m_total += 1
-        def set_main(ei, s):
+        ow = tg.get('oneway', '') in ('yes', '1', '-1', 'true') or tg.get('junction', '') == 'roundabout'
+        def set_main(ei, s, ow=ow):
             edges[ei]['f'] |= 64
+            if ow: edges[ei]['osm_ow'] = True
         if walk(pts, set_main): m_hit += 1
     h = num_m(tg.get('maxheight'))
     w = num_m(tg.get('maxweight'))
@@ -369,6 +371,15 @@ for el in osm.get('elements', []):
 stats.update({'osm_main_ways': m_total, 'osm_main_matched': m_hit,
               'osm_height_ways': h_total, 'osm_height_matched': h_hit,
               'osm_weight_ways': w_total, 'osm_weight_matched': w_hit})
+
+# 幹線（OpenStreetMap で一方通行ではない trunk・primary）に乗った JARTIC の一方通行を外す。
+# 12/25、上黒駒バイパス（国道137号、上下2車線）の91mの区間に、そばの道の一方通行が乗ってしまい、
+# 南行きがバイパスに入れず旧道（御坂みち）を通った
+ow_cleared = 0
+for e in edges:
+    if (e['f'] & 64) and (e['f'] & 3) and not e.get('osm_ow'):
+        e['f'] &= ~3; ow_cleared += 1
+stats['oneway_cleared_on_main'] = ow_cleared
 
 # ───────── 4. 国土地理院の標高タイル（高低差・坂の勾配・カーブ） ─────────
 import zlib
