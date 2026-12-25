@@ -28,7 +28,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Google マップで場所を開いて「共有」→ トラック道しるべ で、その場所を目的地にする -->
-            <intent-filter android:label="道しるべの目的地にする">
+            <intent-filter android:label="トラックみちの目的地にする">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
