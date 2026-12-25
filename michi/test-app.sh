@@ -7,7 +7,8 @@
 #  5) 道順の候補が2本以上出て、重ならないか（精進湖線を通る候補と通らない候補）
 #  6) 「この道を通らない」を書くと、その道を通らなくなるか
 #  7) 経由地を通るか　8) 「いつもの道」に保存して、もう一度使えるか
-#  9) 名前で探せるか（国土地理院・OpenStreetMap）　10)〜11) Google マップの「共有」で目的地にできるか
+#  9) 名前で探せるか（国土地理院・OpenStreetMap）　10)〜13) Google マップの「共有」で目的地にできるか
+#  14) 出発地を選べるか・高低差　15) 見つからないときに Google マップで探せるか
 #  画面の写真も残す
 set -x
 P=jp.nippo.michi
@@ -93,5 +94,29 @@ adb logcat -c
 adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.google.com/maps/place/%E7%94%B2%E5%BA%9C%E9%A7%85/@35.666674,138.5665961,665m/data=!3m1!1e3!4m6!3m5!1s0x601bf9cdf7dd9361:0x4a1243024b4cb07a!8m2!3d35.666674!4d138.5687848' -n $P/jp.nippo.unkou.MichiActivity"
 logwait "画面|目的地|" 60
 adb logcat -d -s michi > out/log11.txt
-cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存" >> out/result.txt
+# 12) Google マップのアプリの［共有］と同じ形（会社・お店：URL に緯度経度が無く、場所の番号だけ）で目的地にする（12/25 勝山で取れなかった形）
+adb logcat -c
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '甲府駅 https://www.google.com/maps/place/%E7%94%B2%E5%BA%9C%E9%A7%85/data=!4m2!3m1!1s0x601bf9cdf7dd9361:0x4a1243024b4cb07a?entry=gps' -n $P/jp.nippo.unkou.MichiActivity"
+logwait "画面|目的地|" 60
+sleep 3; shot share3
+adb logcat -d -s michi > out/log12.txt
+# 13) 位置も場所の番号も無いリンク（名前だけ）→ 名前で探して候補を出す
+adb logcat -c
+adb shell "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://maps.google.com/?q=%E5%B1%B1%E6%A2%A8%E7%9C%8C%E5%BA%81' -n $P/jp.nippo.unkou.MichiActivity"
+logwait "共有|名前で探した|" 60
+sleep 3; shot share4
+adb logcat -d -s michi > out/log13.txt
+# 14) 出発地を地図で決めて（今いる場所の代わり）、南アルプス市役所 → 勝山の道順。高低差と断面図
+adb logcat -c
+adb shell am start $A --es test_js "setOrigin(35.6084,138.465,'試験の出発地');pick(35.4786,138.7303,'試験の目的地');makeRoute()"
+logwait "道順|作った|" 180
+sleep 6; shot origin
+adb logcat -d -s michi > out/log14.txt
+# 15) 見つからない名前：Google マップで探すボタンが出る
+adb logcat -c
+adb shell am start $A --es test_search zzqxv存在しない会社
+logwait "検索の表示|" 60
+sleep 3; shot search0
+adb logcat -d -s michi > out/log15.txt
+cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地" >> out/result.txt
 tail -80 out/result.txt
