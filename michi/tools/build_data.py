@@ -350,9 +350,11 @@ for el in osm.get('elements', []):
         # 幹線（バイパスなど）。国土地理院のデータでは旧道も「国道」のままのことがあるので、OpenStreetMap の道の格で見分ける
         m_total += 1
         ow = tg.get('oneway', '') in ('yes', '1', '-1', 'true') or tg.get('junction', '') == 'roundabout'
-        def set_main(ei, s, ow=ow):
+        rev = tg.get('oneway', '') == '-1'
+        def set_main(ei, s, ow=ow, rev=rev):
             edges[ei]['f'] |= 64
-            if ow: edges[ei]['osm_ow'] = True
+            if ow and s:   # 一方通行の幹線が、区間のどちら向きに通れるか（+1＝区間の向き、-1＝逆向き）
+                edges[ei].setdefault('osm_dirs', set()).add(-s if rev else s)
         if walk(pts, set_main): m_hit += 1
     h = num_m(tg.get('maxheight'))
     w = num_m(tg.get('maxweight'))
@@ -375,10 +377,15 @@ stats.update({'osm_main_ways': m_total, 'osm_main_matched': m_hit,
 # 幹線（OpenStreetMap で一方通行ではない trunk・primary）に乗った JARTIC の一方通行を外す。
 # 12/25、上黒駒バイパス（国道137号、上下2車線）の91mの区間に、そばの道の一方通行が乗ってしまい、
 # 南行きがバイパスに入れず旧道（御坂みち）を通った
+# 12/25 にもう1か所：国道20号の甲府バイパス（石和橋の東）。OpenStreetMap では上り・下りの2本の一方通行、
+# 国土地理院では1本の線なので、片方の一方通行だけが1本の線に乗って、東行きが通れなかった。
+# → OpenStreetMap で一方通行でない幹線、または上り・下りの両方の一方通行が重なる幹線からは外す
 ow_cleared = 0
 for e in edges:
-    if (e['f'] & 64) and (e['f'] & 3) and not e.get('osm_ow'):
-        e['f'] &= ~3; ow_cleared += 1
+    if (e['f'] & 64) and (e['f'] & 3):
+        dirs = e.get('osm_dirs', set())
+        if not dirs or (1 in dirs and -1 in dirs):
+            e['f'] &= ~3; ow_cleared += 1
 stats['oneway_cleared_on_main'] = ow_cleared
 
 # ───────── 4. 国土地理院の標高タイル（高低差・坂の勾配・カーブ） ─────────
