@@ -108,7 +108,7 @@ sleep 3; shot share4
 adb logcat -d -s michi > out/log13.txt
 # 14) 出発地を地図で決めて（今いる場所の代わり）、南アルプス市役所 → 勝山の道順。高低差と断面図
 adb logcat -c
-adb shell am start $A --es test_js "setOrigin(35.6084,138.465,'試験の出発地');pick(35.4786,138.7303,'試験の目的地');makeRoute()"
+adb shell "am start -n $P/jp.nippo.unkou.MichiActivity --es test_js \"setOrigin(35.6084,138.465,'試験の出発地');pick(35.4786,138.7303,'試験の目的地');makeRoute()\""
 logwait "道順|作った|" 180
 sleep 6; shot origin
 adb logcat -d -s michi > out/log14.txt
