@@ -32,6 +32,10 @@
   #sheet label{display:block;margin:8px 0;font-size:16px}
   #sheet input[type=number]{width:90px;font-size:16px}
   .legend{font-size:13px;color:#444;margin-top:6px}
+  #mapbtns{position:absolute;top:60px;right:8px;z-index:999;display:flex;flex-direction:column;gap:6px}
+  #mapbtns button{font-size:14px;padding:8px 10px;border-radius:8px;border:0;background:#fffe;box-shadow:0 1px 4px #0005;font-weight:bold;color:#1f3a5f}
+  #pt{float:right;font-size:13px;color:#1565c0;padding:2px 4px 6px 8px}
+  #panel.min #cands,#panel.min #prof,#panel.min .legend,#panel.min #vias{display:none}
   #orig{font-size:13px;color:#1f3a5f;margin-bottom:4px;display:none}
   #orig a{color:#1565c0;margin-left:6px}
   #prof{margin-top:6px}
@@ -44,7 +48,8 @@
 <div id="top"><input id="q" placeholder="会社名・住所・Googleマップのリンク" enterkeyhint="search" autocomplete="off"><button onclick="doSearch()">探す</button><button onclick="openSettings()" style="background:#5f6b7a">車</button></div>
 <div id="results"></div>
 <div id="map"></div>
-<div id="panel">
+<div id="mapbtns"><button id="bBase" onclick="toggleBase()">🗺 地図</button><button onclick="toggleKnown()" id="bKnown">🔵 走った道</button><button onclick="locateMe()">◎ 今ここ</button></div>
+<div id="panel"><span id="pt" onclick="togglePanel()">▼ 小さく</span>
   <div id="orig"></div>
   <div id="msg">上の欄で目的地を探すか、地図を長押ししてください。</div>
   <div id="vias"></div>
@@ -62,14 +67,41 @@
 <div id="sheet"></div>
 <script>
 var map = L.map('map', {zoomControl: false}).setView([35.6664, 138.5684], 12);
-L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', {maxZoom: 18,
-  attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>｜道：国土地理院・JARTIC・© OpenStreetMap contributors'}).addTo(map);
+// 地図の種類：航空写真（国土地理院の写真＋道路名の入った地図をうすく重ねる）／標準地図。右上のボタンで切り替え
+var ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>｜道：国土地理院・JARTIC・© OpenStreetMap contributors';
+var BASES = {
+  photo: L.layerGroup([
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', {maxZoom: 19, maxNativeZoom: 18, attribution: ATTR}),
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom: 19, maxNativeZoom: 18, opacity: 0.35})]),
+  std: L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {maxZoom: 19, maxNativeZoom: 18, attribution: ATTR})
+};
+var baseName = 'photo';
+try { baseName = localStorage.getItem('base') || 'photo'; } catch(e) {}
+BASES[baseName].addTo(map);
+function toggleBase(){
+  map.removeLayer(BASES[baseName]); baseName = baseName === 'photo' ? 'std' : 'photo'; BASES[baseName].addTo(map);
+  try { localStorage.setItem('base', baseName); } catch(e) {}
+  $('bBase').textContent = baseName === 'photo' ? '🗺 地図' : '🛰 写真';
+  console.log('地図の種類|' + baseName);
+}
 var me = null, dest = null, destName = '', routeLayer = null, otherLayer = null, wpLayer = null, viaLayer = L.layerGroup().addTo(map),
     markLayer = L.layerGroup().addTo(map), avoidLayer = L.layerGroup().addTo(map), follow = true;
 var vias = [];          // 自分で決めた経由地 [[lat,lon],...]
 var origin = null, originLayer = null;   // 出発地（null なら今いる場所）
 var last = null, sel = 0;
 function $(id){ return document.getElementById(id); }
+function togglePanel(){ var p = $('panel'); p.classList.toggle('min'); $('pt').textContent = p.classList.contains('min') ? '▲ 大きく' : '▼ 小さく'; }
+function locateMe(){ follow = true; if (me) map.setView(me.getLatLng(), 15); }
+var knownLayer = null;
+function toggleKnown(){
+  if (knownLayer){ map.removeLayer(knownLayer); knownLayer = null; $('bKnown').textContent = '🔵 走った道'; return; }
+  var k = JSON.parse(Michi.knownLines());
+  knownLayer = L.layerGroup();
+  k.lines.forEach(function(l){ L.polyline(l, {color:'#00b0ff', weight:4, opacity:0.9}).addTo(knownLayer); });
+  knownLayer.addTo(map); $('bKnown').textContent = '🔵 消す';
+  say(k.km > 0 ? '水色の線が、前に走った道です（' + k.km + 'km）。道順はこの道をいちばん優先します。' : 'まだ走った跡がありません。「Google マップで出発」を押して走ると、走った道を覚えます。');
+  console.log('走った道|' + k.lines.length + '区間|' + k.km + 'km');
+}
 function say(t){ $('msg').innerHTML = t; }
 function esc(t){ return String(t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function onLoc(lat, lon, acc){
@@ -120,7 +152,8 @@ function drawCands(){
   otherLayer.addTo(map);
   var c = r.cands[sel];
   routeLayer = L.layerGroup();
-  c.seg.forEach(function(s){ L.polyline(s.p,{color:COL[s.w]||'#9e9e9e',weight:7,opacity:0.95}).addTo(routeLayer); });
+  c.seg.forEach(function(s){ L.polyline(s.p,{color:'#fff',weight:11,opacity:0.9}).addTo(routeLayer); });
+  c.seg.forEach(function(s){ L.polyline(s.p,{color:COL[s.w]||'#9e9e9e',weight:7,opacity:1}).addTo(routeLayer); });
   (c.steep || []).forEach(function(s){
     L.polyline(s.p, {color:'#d500f9', weight:4, opacity:0.95, dashArray:'2,6'})
       .bindTooltip(s.g >= 9 ? '勾配 約' + s.g + '%' : 'きついカーブ').addTo(routeLayer);
@@ -335,14 +368,17 @@ function openSettings(){
     + '<label><input id="sm" type="checkbox" ' + (v.avoidMotorway?'checked':'') + '> 高速・有料道路を使わない</label>'
     + '<label><input id="sn" type="checkbox" ' + (v.avoidNarrow?'checked':'') + '> 3〜5.5mの道もなるべく避ける</label>'
     + '<label><input id="ss" type="checkbox" ' + (v.avoidSteep!==false?'checked':'') + '> 急な坂・きついカーブが続く道（峠のヘアピンなど）をなるべく避ける</label>'
+    + '<label><input id="sk" type="checkbox" ' + (v.preferKnown!==false?'checked':'') + '> 前に走った道（水色の線）をいちばん優先する</label>'
+    + '<button onclick="if(confirm(\'走った跡をすべて消しますか？（元に戻せません）\')){Michi.clearTracks();if(knownLayer)toggleKnown();say(\'走った跡を消しました。\');closeSheet();}" style="background:#fdecea;text-align:center">走った跡を消す</button>'
     + '<button onclick="saveSettings()" style="background:#2e7d32;color:#fff;text-align:center">保存</button><button onclick="closeSheet()" style="background:#ddd;text-align:center">やめる</button>';
   s.style.display = 'block';
 }
 function saveSettings(){
-  Michi.saveSettings(JSON.stringify({height:+sh.value, width:+sw.value, weight:+sg.value, large:sl.checked, avoidMotorway:sm.checked, avoidNarrow:sn.checked, avoidSteep:ss.checked}));
+  Michi.saveSettings(JSON.stringify({height:+sh.value, width:+sw.value, weight:+sg.value, large:sl.checked, avoidMotorway:sm.checked, avoidNarrow:sn.checked, avoidSteep:ss.checked, preferKnown:sk.checked}));
   closeSheet(); say('車の大きさを保存しました。道順を作り直してください。');
 }
 map.on('dragstart', function(){ follow = false; });
+$('bBase').textContent = baseName === 'photo' ? '🗺 地図' : '🛰 写真';
 Michi.ready();
 </script>
 </body>
