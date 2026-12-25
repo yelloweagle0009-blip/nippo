@@ -64,6 +64,8 @@ final class MichiCore {
                     JSONObject o = m.getJSONObject(i);
                     if ("block".equals(o.optString("type")))
                         v.blocked.addAll(g.edgesNear(o.getDouble("lat"), o.getDouble("lon"), 15));
+                    else if ("allow".equals(o.optString("type")))
+                        v.allowed.addAll(g.edgesNear(o.getDouble("lat"), o.getDouble("lon"), 20));
                     else if ("avoid".equals(o.optString("type"))) {
                         int e = g.nearestEdge(o.getDouble("lat"), o.getDouble("lon"), 40);
                         if (e >= 0) v.blocked.addAll(g.roadChain(e, 3000));
@@ -257,6 +259,34 @@ final class MichiCore {
         out.put("cands", arr);
         out.put("vias", nv);
         out.put("blocked", v.blocked.size());
+        // 規制で遠回りしたときは、どの規制を避けたかを出す（規制を見ないで作った道順と比べる）
+        JSONArray avo = new JSONArray();
+        try {
+            Router.Avoided av = router.avoided(eS[0], eT[nv + 1], v, nv == 0 ? list.get(0) : null, 200);
+            if (nv == 0 && !av.edges.isEmpty()) {
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (int e : av.edges) {
+                    String kind, src;
+                    int hh = Graph.u(g.eH[e]), wt = Graph.u(g.eWt[e]), bi = g.eBan[e];
+                    if (hh > 0 && hh / 10.0 < v.heightM + 0.05) { kind = String.format(Locale.JAPAN, "高さ制限 %.1fm（車の高さ %.1fm）", hh / 10.0, v.heightM); src = "OpenStreetMap"; }
+                    else if (wt > 0 && wt < v.weightT) { kind = String.format(Locale.JAPAN, "重量制限 %dt（車の総重量 %.0ft）", wt, v.weightT); src = "OpenStreetMap"; }
+                    else {
+                        int b0 = g.banT0[bi], b1 = g.banT1[bi];
+                        kind = (g.banKind[bi] == 1 ? "車両通行止め" : "大型車通行止め") + (b0 == 0 && b1 >= 2400 ? "" : String.format(Locale.ROOT, "（%d:%02d〜%d:%02d）", b0 / 100, b0 % 100, b1 / 100, b1 % 100));
+                        src = "JARTIC";
+                    }
+                    if (!seen.add(kind)) continue;   // 同じ規制の続きの区間は1つにまとめる
+                    int p = g.eGeo[e] + g.eGeoN[e] / 2;
+                    double la = g.ptLat[p] / 1e6, lo = g.ptLon[p] / 1e6;
+                    String place = placeName(la, lo);
+                    avo.put(new JSONObject().put("lat", round(la)).put("lon", round(lo)).put("what", kind).put("src", src).put("place", place == null ? "" : place));
+                    log("規制で遠回り|" + kind + "|" + src + "|" + (place == null ? "" : place) + String.format(Locale.ROOT, "|+%.1fkm", av.extra / 1000));
+                    if (avo.length() >= 5) break;
+                }
+                out.put("extraKm", round1(av.extra / 1000));
+            }
+        } catch (Exception e) { log("規制で遠回り|調べられない|" + e); }
+        out.put("avoided", avo);
         // 1本目の中身（試験と古い画面のため）
         out.put("km", first.get("km")); out.put("kmByWidth", first.get("kmByWidth")); out.put("wps", first.get("wps")); out.put("url", first.get("url"));
         log(String.format(Locale.ROOT, "道順|作った|%.1fkm|3-5.5m %.1fkm|経由地%d|%dms|通れない書き込みで外した区間%d|候補%d本|自分の経由地%d",
