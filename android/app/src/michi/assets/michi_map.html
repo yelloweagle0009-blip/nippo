@@ -97,7 +97,7 @@ var COL = {0:'#9e9e9e',1:'#c62828',2:'#f9a825',3:'#2e7d32',4:'#2e7d32',5:'#2e7d3
 function clearRoute(){
   [routeLayer, otherLayer, wpLayer].forEach(function(l){ if (l) map.removeLayer(l); });
   routeLayer = otherLayer = wpLayer = null; last = null;
-  $('cands').innerHTML = ''; $('bGo').style.display = 'none'; $('bSave').style.display = 'none'; $('legend').style.display = 'none';
+  $('cands').innerHTML = ''; $('prof').innerHTML = ''; $('bGo').style.display = 'none'; $('bSave').style.display = 'none'; $('legend').style.display = 'none';
 }
 function showRoute(r, s){ onRoute(r, s); }
 function onRoute(r, s){
@@ -144,7 +144,7 @@ function drawCands(){
   var k = c.kmByWidth;
   say('<b>' + ('ABC'[sel] && r.cands.length > 1 ? 'ABC'[sel] + '：' : '') + c.km + 'km</b>　3〜5.5mの道 ' + k[2] + 'km' + (k[0] > 0 ? '・幅が分からない道 ' + k[0] + 'km' : '')
     + (r.cands.length > 1 ? '　<span style="color:#666;font-size:13px">候補を押すと切り替わります</span>' : '')
-    + (c.up !== undefined ? '<br>上り合計 <b>' + c.up + 'm</b>・下り合計 ' + c.down + 'm・いちばん高い所 ' + c.top + 'm・いちばん急な坂 約' + c.maxGrade + '%'
+    + (c.up !== undefined ? '<br>上り合計 <b>' + c.up + 'm</b>・下り合計 ' + c.down + 'm・いちばん高い所 ' + c.top + 'm・いちばん急な坂 約' + c.maxGrade + '%（200mの平均）'
         + (c.km9 > 0 ? '（9%以上の坂 ' + c.km9 + 'km：紫の点線）' : '') : '')
     + (r.blocked ? '<br><span style="font-size:13px">「通れない」「この道を通らない」で外した区間 ' + r.blocked + '</span>' : ''));
   drawProfile(c);
