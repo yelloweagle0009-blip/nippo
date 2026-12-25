@@ -20,21 +20,42 @@ public final class Vehicle {
     /** 別の道順の候補を探すときの、区間ごとの重みの倍率（null なら使わない。1以上） */
     public double[] penalty = null;
 
+    /** 自分で「ここは通れる」と書いた地点のそばの区間（高さ・重量・通行止めの規制を見ない） */
+    public java.util.Set<Integer> allowed = new java.util.HashSet<>();
+    /** 規制（高さ・重量・大型車通行止め）を全部見ない（「規制が無ければどう走るか」を比べるときだけ使う） */
+    public boolean ignoreLimits = false;
+
+    /** 同じ設定の写し */
+    public Vehicle copy() {
+        Vehicle v = new Vehicle();
+        v.widthM = widthM; v.heightM = heightM; v.weightT = weightT; v.large = large; v.avoidMotorway = avoidMotorway;
+        v.avoidNarrow = avoidNarrow; v.avoidSteep = avoidSteep; v.when = when; v.blocked = blocked; v.known = known;
+        v.allowed = allowed; v.ignoreLimits = ignoreLimits;
+        return v;
+    }
+
+    /** 規制（高さ・重量・通行止め）のせいで通れないか */
+    public boolean limited(Graph g, int e) {
+        if (ignoreLimits || allowed.contains(e)) return false;
+        int h = Graph.u(g.eH[e]);
+        if (h > 0 && h / 10.0 < heightM + 0.05) return true;
+        int wt = Graph.u(g.eWt[e]);
+        if (wt > 0 && wt < weightT) return true;
+        int bi = g.eBan[e];
+        if (bi > 0) {
+            int kind = g.banKind[bi];
+            if ((kind == 1 || (kind == 2 && large)) && banActive(g, bi)) return true;
+        }
+        return false;
+    }
+
     public boolean allows(Graph g, int e) {
         if (blocked.contains(e)) return false;
         int w = Graph.u(g.eW[e]);
         if (w == Graph.W_LT3) return false;                         // 3m未満は通さない
-        int h = Graph.u(g.eH[e]);
-        if (h > 0 && h / 10.0 < heightM + 0.05) return false;        // 高さ制限
-        int wt = Graph.u(g.eWt[e]);
-        if (wt > 0 && wt < weightT) return false;                    // 重量制限
-        int f = g.eFlags[e];
-        if (avoidMotorway && (f & (Graph.F_MOTORWAY | Graph.F_TOLL)) != 0) return false;
-        int bi = g.eBan[e];
-        if (bi > 0) {
-            int kind = g.banKind[bi];
-            if ((kind == 1 || (kind == 2 && large)) && banActive(g, bi)) return false;
-        }
+        if (limited(g, e)) return false;
+        int f0 = g.eFlags[e];
+        if (avoidMotorway && (f0 & (Graph.F_MOTORWAY | Graph.F_TOLL)) != 0) return false;
         return true;
     }
 

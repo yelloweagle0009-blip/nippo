@@ -152,6 +152,26 @@ public final class Router {
         return all;
     }
 
+    /**
+     * 規制（高さ・重量・大型車通行止め）のせいで遠回りしたか：規制を見ないで作った道順と比べて、
+     * その道順が通る区間のうち、この車では規制で通れない区間を返す（遠回りが minExtra メートル未満なら空）。
+     * 戻り値の route は規制を見ない道順（null もある）
+     */
+    public static final class Avoided { public Route free; public List<Integer> edges = new ArrayList<>(); public double extra; }
+
+    public Avoided avoided(End S, End T, Vehicle v, Route best, double minExtra) {
+        Avoided out = new Avoided();
+        if (best == null) return out;
+        Vehicle fv = v.copy(); fv.ignoreLimits = true;
+        Route free = route(S, T, fv);
+        out.free = free;
+        if (free == null) return out;
+        out.extra = best.meters - free.meters;
+        if (out.extra < minExtra) return out;
+        for (int e : free.edges) if (v.limited(g, e)) out.edges.add(e);
+        return out;
+    }
+
     /** 2つの道順で同じ区間を通る長さ（m） */
     public double shared(Route a, Route b) {
         java.util.HashSet<Integer> s = new java.util.HashSet<>(a.edges);
