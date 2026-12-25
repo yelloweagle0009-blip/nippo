@@ -321,7 +321,8 @@ stats.update({'jartic_oneway_rules': ow_total, 'jartic_oneway_matched': ow_hit,
 
 # ───────── 3. OpenStreetMap の高さ・重量 ─────────
 q = (f'[out:json][timeout:120];(way["highway"]["maxheight"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]});'
-     f'way["highway"]["maxweight"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]}););out geom tags;')
+     f'way["highway"]["maxweight"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]});'
+     f'way["highway"~"^(motorway|trunk|primary)(_link)?$"]({BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]}););out geom tags;')
 osm = None
 for host in ('https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'):
     try:
@@ -339,12 +340,18 @@ def num_m(s):
     return float(m.group(1)) if m else None
 
 
-h_total = h_hit = w_total = w_hit = 0
+h_total = h_hit = w_total = w_hit = m_total = m_hit = 0
 for el in osm.get('elements', []):
     pts = [(g['lon'], g['lat']) for g in el.get('geometry', [])]
     if len(pts) < 2:
         continue
     tg = el.get('tags', {})
+    if re.match(r'^(motorway|trunk|primary)(_link)?$', tg.get('highway', '')):
+        # 幹線（バイパスなど）。国土地理院のデータでは旧道も「国道」のままのことがあるので、OpenStreetMap の道の格で見分ける
+        m_total += 1
+        def set_main(ei, s):
+            edges[ei]['f'] |= 64
+        if walk(pts, set_main): m_hit += 1
     h = num_m(tg.get('maxheight'))
     w = num_m(tg.get('maxweight'))
     if h:
@@ -359,7 +366,8 @@ for el in osm.get('elements', []):
         def set_w(ei, s, t=t):
             if edges[ei]['wt'] == 0 or t < edges[ei]['wt']: edges[ei]['wt'] = t
         if walk(pts, set_w, any_hit=True) or walk(pts[::-1], set_w, any_hit=True): w_hit += 1
-stats.update({'osm_height_ways': h_total, 'osm_height_matched': h_hit,
+stats.update({'osm_main_ways': m_total, 'osm_main_matched': m_hit,
+              'osm_height_ways': h_total, 'osm_height_matched': h_hit,
               'osm_weight_ways': w_total, 'osm_weight_matched': w_hit})
 
 # ───────── 4. 国土地理院の標高タイル（高低差・坂の勾配・カーブ） ─────────
@@ -576,6 +584,7 @@ stats['curve_km'] = {k: round(sum(e['len'] for e, cv in zip(edges, e_curve) if l
 from collections import Counter
 stats['width_km'] = {k: round(sum(e['len'] for e in edges if e['w'] == v) / 1000, 1)
                      for k, v in list(WIDTH.items()) + [('不明', 0)]}
+stats['main_km'] = round(sum(e['len'] for e in edges if e['f'] & 64) / 1000, 1)
 stats['oneway_edges'] = sum(1 for e in edges if e['f'] & 3)
 stats['oneway_edges_wide'] = sum(1 for e in edges if e['f'] & 3 and e['w'] >= 4)
 stats['oneway_both_dirs_conflict'] = sum(1 for e in edges if (e['f'] & 3) == 3)
