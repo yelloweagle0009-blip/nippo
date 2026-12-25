@@ -219,6 +219,17 @@ public class CoreTest {
             Router.Route ra = r.route(r.end(35.6513, 138.6250, ok2, true), r.end(35.6505, 138.6420, ok2, false), ok2);
             ok(ra != null && near(ra, KOUUN) < 30 && rb != null && ra.meters < rb.meters, String.format(Locale.ROOT, "「ここは通れる」と書くと甲運橋を通る（%.1fkm）", ra == null ? -1 : ra.meters / 1000));
         }
+        // 石和橋：12/25、国道20号の甲府バイパスで石和橋を渡らず、手前で降りて北の県道の橋へ回った。
+        // 石和橋の東の34mの区間に一方通行（西行きだけ）が乗っていた（OpenStreetMap では上り・下りの2本、国土地理院では1本の線）
+        {
+            double[] ISAWA = {35.6435, 138.6386};   // 石和橋（Nominatim で確かめた。国道20号・甲府バイパス）
+            Vehicle tv = new Vehicle();
+            for (double[] o : new double[][]{{35.6460, 138.6100}, {35.6600, 138.5300}}) {
+                Router.Route rt = r.route(r.end(o[0], o[1], tv, true), r.end(35.5000, 138.7500, tv, false), tv);
+                double n = near(rt, ISAWA);
+                ok(rt != null && n < 40, String.format(Locale.ROOT, "甲府方面→御坂方面で石和橋（国道20号）を渡る（%.1fkm、石和橋まで %.0fm）", rt == null ? -1 : rt.meters / 1000, n));
+            }
+        }
         System.out.println(ng == 0 ? "合格" : "不合格 " + ng + " 件");
         System.exit(ng == 0 ? 0 : 1);
     }
