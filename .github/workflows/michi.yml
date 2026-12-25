@@ -137,7 +137,7 @@ jobs:
           def rd(n):
               try: return open('out/' + n, encoding='utf-8', errors='replace').read()
               except Exception: return ''
-          t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15 = (rd('log%d.txt' % k) for k in range(5, 16))
+          t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17 = (rd('log%d.txt' % k) for k in range(5, 18))
           n5 = re.findall(r'候補(\d+)本', t5)
           near5 = [int(x) for x in re.findall(r'試験\|近く\|\d+\|(\d+)', t5)]
           chk(bool(n5) and int(n5[-1]) >= 2, '道順の候補が2本以上出た（' + ' / '.join(n5) + '本）')
@@ -175,6 +175,13 @@ jobs:
           chk(bool(o14) and '試験の出発地' in o14[0] and bool(k14), '地図で決めた出発地から道順を作れた（' + str(o14[:1]) + ' ' + str(k14) + 'km）')
           chk(bool(h14) and all(int(x[1]) > 0 for x in h14), '候補ごとに上り・下りの合計と、いちばん急な坂を出した（' + str(h14) + '）')
           chk('検索の表示|0件' in t15, '見つからない名前では「Google マップで探す」を出した')
+          n16 = [int(x) for x in re.findall(r'試験\|近く\|1\|(\d+)', t16)]
+          chk(bool(n16) and n16[0] < 30, '境川→勝山のおすすめが国道137号の上黒駒バイパスを通った（バイパスの点まで ' + str(n16) + 'm）')
+          n17 = [int(x) for x in re.findall(r'試験\|近く\|1\|(\d+)', t17)]
+          k17 = re.findall(r'走った跡\|当てはめた\|(\d+)区間\|([0-9.]+)km', t17)
+          chk(bool(k17) and int(k17[-1][0]) >= 10, '走った跡を道に当てはめた（' + str(k17[-1:]) + '）')
+          chk(bool(n17) and n17[0] < 30, '旧道を走った跡があると、次のおすすめは旧道を通った（旧道の点まで ' + str(n17) + 'm）')
+          chk('走った道|' in t17, '地図に走った道を出せた')
           sys.exit(0 if ok else 1)
           PY
       - name: 試験の結果を michi-data ブランチに足す
@@ -192,4 +199,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete michi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外し、急な坂・きついカーブをなるべく避けた道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院（道路中心線・標高タイル）・JARTIC（加工して作成）・© OpenStreetMap contributors"
+          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外し、急な坂・きついカーブをなるべく避け、前に走った道とバイパスを優先した道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院（道路中心線・標高タイル）・JARTIC（加工して作成）・© OpenStreetMap contributors"
