@@ -204,4 +204,4 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete michi --repo "${{ github.repository }}" --yes --cleanup-tag || true
-          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラック道しるべ（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外し、急な坂・きついカーブをなるべく避け、前に走った道とバイパスを優先した道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院（道路中心線・標高タイル）・JARTIC（加工して作成）・© OpenStreetMap contributors"
+          gh release create michi michi.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest=false --title "トラックみち（試作）0.${{ github.run_number }}" --notes "車の大きさに合わせて、細い道・一方通行・大型車通行止め・高さ制限を外し、急な坂・きついカーブをなるべく避け、前に走った道とバイパスを優先した道順を作り、Google マップに経由地で渡す試作です（今は山梨県の甲府盆地・南アルプス市・御坂峠・河口湖の範囲）。スマホでこのページを開いて michi.apk を押すと入れられます。道のデータ：国土地理院（道路中心線・標高タイル）・JARTIC（加工して作成）・© OpenStreetMap contributors"
