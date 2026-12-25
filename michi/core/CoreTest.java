@@ -202,6 +202,23 @@ public class CoreTest {
             double d0 = rs == null ? 1e9 : Graph.meters(rs.line.get(0)[0], rs.line.get(0)[1], 35.60774, 138.70359);
             ok(rs != null && d0 < 30, String.format(Locale.ROOT, "道の途中の出発地から、その場で道順が始まる（始まりまで %.0fm）", d0));
         }
+        // 規制で遠回りした理由：12/25、石和で国道411号の甲運橋（第二平等川）を通らずに北へ回った。
+        // OpenStreetMap で甲運橋に maxweight=14（重量制限14t）が付いていて、車の総重量20tでは通れない扱いだった。
+        // 遠回りの理由（どの規制を避けたか）を出せること・「ここは通れる」と書けば甲運橋を通ること
+        {
+            double[] KOUUN = {35.65132, 138.63299};
+            Vehicle tv = new Vehicle();
+            Router.End S = r.end(35.6513, 138.6250, tv, true), T = r.end(35.6505, 138.6420, tv, false);
+            Router.Route rb = r.route(S, T, tv);
+            Router.Avoided av = r.avoided(S, T, tv, rb, 200);
+            boolean hit = false; String why = "";
+            for (int e : av.edges) { if (g.distToEdge(e, KOUUN[0], KOUUN[1]) < 30) hit = true; why += " 重量" + Graph.u(g.eWt[e]) + "t/高さ" + Graph.u(g.eH[e]) / 10.0 + "m/通行止め" + g.eBan[e]; }
+            ok(rb != null && hit && av.extra >= 200, String.format(Locale.ROOT, "石和：甲運橋の重量制限で遠回りしたことと、その理由を出せる（%.1fkm・甲運橋まで %.0fm、規制が無ければ %.1fkm、避けた区間%s）",
+                    rb == null ? -1 : rb.meters / 1000, near(rb, KOUUN), av.free == null ? -1 : av.free.meters / 1000, why));
+            Vehicle ok2 = new Vehicle(); ok2.allowed.addAll(g.edgesNear(KOUUN[0], KOUUN[1], 20));
+            Router.Route ra = r.route(r.end(35.6513, 138.6250, ok2, true), r.end(35.6505, 138.6420, ok2, false), ok2);
+            ok(ra != null && near(ra, KOUUN) < 30 && rb != null && ra.meters < rb.meters, String.format(Locale.ROOT, "「ここは通れる」と書くと甲運橋を通る（%.1fkm）", ra == null ? -1 : ra.meters / 1000));
+        }
         System.out.println(ng == 0 ? "合格" : "不合格 " + ng + " 件");
         System.exit(ng == 0 ? 0 : 1);
     }
