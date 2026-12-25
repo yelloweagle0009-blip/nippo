@@ -1,6 +1,6 @@
 package jp.nippo.unkou;
 
-// トラック道しるべ（試作）の画面
+// トラックみち（試作）の画面
 //  ・地図（地理院タイル）に今いる場所を出す。地図を長押しすると「目的地にする／ここを通る／この道を通らない／場所を登録／通れない／注意／メモ」を選べる
 //  ・目的地の探し方：登録した場所・最近の目的地・いつもの道／住所・地名（国土地理院）／会社・お店の名前（OpenStreetMap）／
 //    Google マップで場所を開いて「共有」→ このアプリ（または Google マップのリンクを貼る）
@@ -355,7 +355,7 @@ public class MichiActivity extends Activity implements LocationListener {
             });
         }
 
-        /** Google マップのアプリで探す（見つけたら［共有］→「トラック道しるべ」で戻ってもらう） */
+        /** Google マップのアプリで探す（見つけたら［共有］→「トラックみち」で戻ってもらう） */
         @JavascriptInterface public void googleSearch(String text) {
             ui.post(() -> {
                 try {
