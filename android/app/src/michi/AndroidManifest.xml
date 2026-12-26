@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- トラック道しるべ（試作）：運行日報の画面・カメラは使わない。
+<!-- トラックみち（試作）：運行日報の画面・カメラは使わない。
      インターネットは地図の画像（地理院タイル）・地図の部品（Leaflet）・場所の検索（国土地理院・OpenStreetMap・Google マップのリンク）・候補の地名（国土地理院）にだけ使う。
      位置情報は、道順の出発地と走行中の見張り（ルートから外れたら声で知らせる）にだけ使い、外には送らない -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
@@ -34,6 +34,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- 混雑チェック：Google の地図に道順と交通情報を重ねる（国土地理院の地図とは別の画面） -->
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
+        <activity
+            android:name="jp.nippo.unkou.MichiTraffic"
+            android:exported="false"
+            android:label="混雑チェック"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize" />
         <service
             android:name="jp.nippo.unkou.MichiWatch"
             android:exported="false"
