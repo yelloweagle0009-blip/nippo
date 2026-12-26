@@ -36,6 +36,9 @@
         </activity>
         <!-- 混雑チェック：Google の地図に道順と交通情報を重ねる（国土地理院の地図とは別の画面） -->
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
+        <!-- 古い地図の描き方（LEGACY）を使うスマホでは、Google Play 開発者サービスの地図が org.apache.http を使う。
+             Android 9 以降は標準で入っていないので、地図が落ちないように借りる（Google の Maps SDK の設定手順にある指定） -->
+        <uses-library android:name="org.apache.http.legacy" android:required="false" />
         <activity
             android:name="jp.nippo.unkou.MichiTraffic"
             android:exported="false"
