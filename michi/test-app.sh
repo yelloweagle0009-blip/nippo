@@ -148,5 +148,15 @@ adb shell am start $A --es test_origin 35.6513,138.6250 --es test_dest 35.6505,1
 for k in $(seq 1 120); do [ "$(adb logcat -d -s michi | grep -c '試験|近く|1|')" -ge 2 ] && break; sleep 1; done
 adb logcat -d -s michi > out/log18.txt
 adb shell am start $A --ez test_clear_marks true >/dev/null
-cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt out/log16.txt out/log17.txt out/log18.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地|走った|規制" >> out/result.txt
+# 19) 混雑チェック：道順を作ってから、Google の地図に道順と交通情報を重ねる画面を開く
+adb logcat -c
+adb shell "am start -n $P/jp.nippo.unkou.MichiActivity --es test_js \"setOrigin(35.6624,138.5683,'試験の出発地');pick(35.4786,138.7303,'試験の目的地');makeRoute()\""
+logwait "道順|作った|" 180
+sleep 3
+adb shell "am start -n $P/jp.nippo.unkou.MichiActivity --es test_js \"Michi.traffic()\""
+logwait "混雑|地図を読んだ|" 120
+sleep 8; shot traffic
+adb logcat -d -s michi > out/log19.txt
+adb logcat -d | grep -i "Google Maps Android API\|Authorization failure\|API key\|MapsInitializer" | head -40 > out/log19maps.txt || true
+cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt out/log16.txt out/log17.txt out/log18.txt out/log19.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地|走った|規制|混雑" >> out/result.txt
 tail -80 out/result.txt
