@@ -1,0 +1,78 @@
+タイル 7360 枚
+  0 / 7360
+  500 / 7360
+  1000 / 7360
+  1500 / 7360
+  2000 / 7360
+  2500 / 7360
+  3000 / 7360
+  3500 / 7360
+  4000 / 7360
+  4500 / 7360
+  5000 / 7360
+  5500 / 7360
+  6000 / 7360
+  6500 / 7360
+  7000 / 7360
+道路の線 276498 本（タイル 6356 枚から）
+点 231778 区間 274546
+標高タイル 2341 枚
+{
+ "bbox": [
+  138.35,
+  35.45,
+  138.85,
+  35.8
+ ],
+ "tiles": 7360,
+ "tiles_with_data": 6356,
+ "nodes": 231778,
+ "edges": 274546,
+ "jartic_url": "https://www.jartic.or.jp/d/opendata/202612010000/typeD_yamanashi.zip",
+ "partial_overlap_skipped": 480,
+ "jartic_oneway_rules": 593,
+ "jartic_oneway_matched": 472,
+ "jartic_ban_rules": 515,
+ "jartic_ban_matched": 510,
+ "ban_kinds": 19,
+ "osm_main_ways": 2773,
+ "osm_main_matched": 2564,
+ "osm_height_ways": 17,
+ "osm_height_matched": 15,
+ "osm_weight_ways": 3,
+ "osm_weight_matched": 3,
+ "oneway_cleared_on_main": 109,
+ "dem_tiles": 2341,
+ "grade_km": {
+  "6%未満": 11324.4,
+  "6〜8%": 779.2,
+  "8〜10%": 664.9,
+  "10〜12%": 565.0,
+  "12%以上": 2356.8
+ },
+ "elev_range": [
+  217,
+  2133
+ ],
+ "curve_km": {
+  "90度未満": 1961.7,
+  "90〜180度": 51.2,
+  "180度以上": 4.8
+ },
+ "width_km": {
+  "3m未満": 9539.6,
+  "3m-5.5m未満": 4132.4,
+  "5.5m-13m未満": 1828.2,
+  "13m-19.5m未満": 25.0,
+  "19.5m以上": 164.5,
+  "不明": 0.5
+ },
+ "main_km": 823.9,
+ "oneway_edges": 1935,
+ "oneway_edges_wide": 17,
+ "oneway_both_dirs_conflict": 17,
+ "ban_edges": 4300,
+ "height_edges": 58,
+ "weight_edges": 3,
+ "bin_bytes": 20755784
+}
