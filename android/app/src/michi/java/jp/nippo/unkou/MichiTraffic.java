@@ -72,6 +72,7 @@ public class MichiTraffic extends Activity {
         MichiCore.log("混雑|画面を開いた|" + pts.size() + "点");
         mv.getMapAsync(g -> {
             gmap = g;
+            MichiCore.log("混雑|地図の準備ができた");
             g.setTrafficEnabled(true);
             g.getUiSettings().setZoomControlsEnabled(true);
             g.getUiSettings().setMapToolbarEnabled(false);
@@ -107,10 +108,10 @@ public class MichiTraffic extends Activity {
     int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override protected void onStart() { super.onStart(); mv.onStart(); }
-    @Override protected void onResume() { super.onResume(); mv.onResume(); }
+    @Override protected void onResume() { super.onResume(); mv.onResume(); MichiCore.log("混雑|表示中"); }
     @Override protected void onPause() { mv.onPause(); super.onPause(); }
     @Override protected void onStop() { mv.onStop(); super.onStop(); }
-    @Override protected void onDestroy() { mv.onDestroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { MichiCore.log("混雑|閉じた"); mv.onDestroy(); super.onDestroy(); }
     @Override public void onLowMemory() { super.onLowMemory(); mv.onLowMemory(); }
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); mv.onSaveInstanceState(o); }
 }
