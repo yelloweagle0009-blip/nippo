@@ -154,8 +154,12 @@ adb shell "am start -n $P/jp.nippo.unkou.MichiActivity --es test_js \"setOrigin(
 logwait "道順|作った|" 180
 sleep 3
 adb shell "am start -n $P/jp.nippo.unkou.MichiActivity --es test_js \"Michi.traffic()\""
-logwait "混雑|地図を読んだ|" 120
+sleep 10; shot traffic0
+logwait "混雑|地図を読んだ|" 110
 sleep 8; shot traffic
+adb shell dumpsys activity activities | grep -i "ResumedActivity\|topResumed" | head -5 > out/log19act.txt
+adb logcat -d -b crash > out/log19crash.txt
+adb logcat -d | grep -i "AndroidRuntime\|MichiTraffic\|FATAL\|maps" | grep -v "maps_core\|cutoffSize\|Eligible\|Validating" | tail -60 >> out/log19crash.txt
 adb logcat -d -s michi > out/log19.txt
 adb logcat -d | grep -i "Google Maps Android API\|Authorization failure\|API key\|MapsInitializer" | head -40 > out/log19maps.txt || true
 cat out/log5.txt out/log6.txt out/log7.txt out/log8.txt out/log9.txt out/log10.txt out/log11.txt out/log12.txt out/log13.txt out/log14.txt out/log15.txt out/log16.txt out/log17.txt out/log18.txt out/log19.txt | grep -E "試験|候補|道順|検索|Google|共有|画面|保存|高低差|出発地|走った|規制|混雑" >> out/result.txt
