@@ -70,6 +70,10 @@ android {
             proguardFiles 'proguard-off.pro'   // まだ Play に出さないので縮めない
             applicationId = 'jp.nippo.michi'
             resValue 'string', 'app_name', 'トラックみち'
+            // 混雑チェック画面の Google の地図（Maps SDK for Android）のキー。
+            // Google Cloud で「このアプリ（jp.nippo.michi とその署名）からだけ・Maps SDK for Android だけ」に制限してあるので、
+            // ほかのアプリやほかの機能には使えない（APK の中に入るキーなので、制限で守る）
+            manifestPlaceholders = [mapsKey: 'AIzaSyBJ1JyX4I8yO2lplFQFfjDh1UR8O3ysIkk']
             buildConfigField 'String', 'HOME', '""'
             buildConfigField 'String', 'UA', '""'
         }
@@ -137,4 +141,6 @@ dependencies {
     taikiImplementation 'androidx.activity:activity:1.13.0'
     koyomiImplementation 'androidx.fragment:fragment:1.9.1'
     koyomiImplementation 'androidx.activity:activity:1.13.0'
+    // トラックみち：混雑チェック画面の Google の地図（版は https://developers.google.com/maps/documentation/android-sdk/release-notes の 20.1.0）
+    michiImplementation 'com.google.android.gms:play-services-maps:20.1.0'
 }
