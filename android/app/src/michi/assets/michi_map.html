@@ -56,6 +56,7 @@
   <div class="row">
     <button class="btn" id="bRoute" onclick="makeRoute()" disabled>道順を作る</button>
     <button class="btn" id="bGo" onclick="go()" style="display:none">Google マップで出発</button>
+    <button class="btn sub small" id="bTraffic" onclick="Michi.traffic()" style="display:none">混雑チェック</button>
     <button class="btn sub small" id="bSave" onclick="saveRoute()" style="display:none">いつもの道に保存</button>
     <button class="btn sub small" id="bClearVia" onclick="clearVias()" style="display:none">経由地を消す</button>
     <button class="btn red" id="bStop" onclick="Michi.stopWatch();say('見張りを止めました。')" style="display:none">見張りを止める</button>
@@ -130,7 +131,7 @@ function clearRoute(){
   [routeLayer, otherLayer, wpLayer, avoLayer].forEach(function(l){ if (l) map.removeLayer(l); });
   avoLayer = null;
   routeLayer = otherLayer = wpLayer = null; last = null;
-  $('cands').innerHTML = ''; $('prof').innerHTML = ''; $('bGo').style.display = 'none'; $('bSave').style.display = 'none'; $('legend').style.display = 'none';
+  $('cands').innerHTML = ''; $('prof').innerHTML = ''; $('bGo').style.display = 'none'; $('bSave').style.display = 'none'; $('bTraffic').style.display = 'none'; $('legend').style.display = 'none';
 }
 function showRoute(r, s){ onRoute(r, s); }
 function onRoute(r, s){
@@ -196,6 +197,7 @@ function drawCands(){
   $('legend').style.display = 'block';
   $('bGo').style.display = 'inline-block';
   $('bSave').style.display = 'inline-block';
+  $('bTraffic').style.display = 'inline-block';
 }
 // 標高の断面図（横＝出発からの距離、縦＝標高）
 function drawProfile(c){
