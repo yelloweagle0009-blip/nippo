@@ -292,6 +292,9 @@ public class MichiActivity extends Activity implements LocationListener {
             });
         }
 
+        // 混雑チェック（Google の地図に、今の道順と交通情報を重ねる別の画面）
+        @JavascriptInterface public void traffic() { ui.post(() -> startActivity(new Intent(MichiActivity.this, MichiTraffic.class))); }
+
         @JavascriptInterface public void stopWatch() { ui.post(() -> stopService(new Intent(MichiActivity.this, MichiWatch.class))); }
 
         @JavascriptInterface public String marks() { return MichiCore.marks(MichiActivity.this).toString(); }
