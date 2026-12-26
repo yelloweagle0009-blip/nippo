@@ -187,6 +187,9 @@ jobs:
           chk(any('重量制限 14t' in x[0] for x in a18), '石和で遠回りした理由（甲運橋の重量制限14t、OpenStreetMap）を出した（' + str(a18) + '）')
           k18 = re.findall(r'試験\|道順\|true\|([0-9.]+)', t18)
           chk(len(n18) >= 2 and len(k18) >= 2 and float(k18[-1]) < float(k18[0]) and n18[-1] < 30, '「ここは通れる」を書くと甲運橋を通って短くなった（' + str(k18) + 'km、甲運橋まで ' + str(n18) + 'm）')
+          t19 = rd('log19.txt'); m19 = rd('log19maps.txt')
+          chk('混雑|画面を開いた|' in t19 and '混雑|地図を読んだ|交通=true' in t19, '混雑チェックで Google の地図と交通情報を読み込めた（' + ' / '.join(re.findall(r'混雑\|[^\n]*', t19)[:4]) + '）')
+          chk('Authorization failure' not in m19, 'Google の地図のキーが通った（' + m19.strip().replace('\n', ' / ')[:300] + '）')
           sys.exit(0 if ok else 1)
           PY
       - name: 試験の結果を michi-data ブランチに足す
