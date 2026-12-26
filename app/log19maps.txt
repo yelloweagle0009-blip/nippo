@@ -1,0 +1,8 @@
+12-26 09:24:41.024  3284  3284 D MapsInitializer: preferredRenderer: LATEST
+12-26 09:24:41.055  3284  3284 I Google Maps Android API: Google Play services client version: 20010000
+12-26 09:24:41.069  3284  3284 I Google Maps Android API: Google Play services package version: 231818047
+12-26 09:24:41.069  3284  3284 I Google Maps Android API: Google Play services maps renderer version(legacy): 203115000
+12-26 09:24:41.116  3284  3284 D MapsInitializer: loadedRenderer: LEGACY
+12-26 09:24:41.117  3284  3284 D MapsInitializer: preferredRenderer: null
+12-26 09:24:41.118  3284  3284 I Google Maps Android API: Google Play services package version: 231818047
+12-26 09:24:41.118  3284  3284 I Google Maps Android API: Google Play services maps renderer version(legacy): 203115000

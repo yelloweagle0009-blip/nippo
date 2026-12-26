@@ -1,0 +1,35 @@
+12-26 09:24:41.010   520  2101 I ActivityTaskManager: START u0 {cmp=jp.nippo.michi/jp.nippo.unkou.MichiTraffic} with LAUNCH_MULTIPLE from uid 10192 (BAL_ALLOW_VISIBLE_WINDOW) result code=0
+12-26 09:24:41.024  3284  3284 D MapsInitializer: preferredRenderer: LATEST
+12-26 09:24:41.032  3284  3284 D zzcc    : Attempting to load maps_dynamite again.
+12-26 09:24:41.035  3284  3284 I DynamiteModule: Considering local module com.google.android.gms.maps_dynamite:0 and remote module com.google.android.gms.maps_dynamite:203115000
+12-26 09:24:41.035  3284  3284 I DynamiteModule: Selected remote version of com.google.android.gms.maps_dynamite, version >= 203115000
+12-26 09:24:41.041  3284  3284 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000006/MapsDynamite.dm': No such file or directory
+12-26 09:24:41.041  3284  3284 W ziparchive: Unable to open '/data/user_de/0/com.google.android.gms/app_chimera/m/00000006/MapsDynamite.dm': No such file or directory
+12-26 09:24:41.055  3284  3284 I Google Maps Android API: Google Play services client version: 20010000
+12-26 09:24:41.069  3284  3284 I SnapshotHandler: Unable to retrieve flag snapshot for com.google.android.gms.maps#jp.nippo.michi, using defaults.
+12-26 09:24:41.069  3284  3284 I Google Maps Android API: Google Play services package version: 231818047
+12-26 09:24:41.069  3284  3284 I Google Maps Android API: Google Play services maps renderer version(legacy): 203115000
+12-26 09:24:41.116  3284  3284 D MapsInitializer: loadedRenderer: LEGACY
+12-26 09:24:41.117  3284  3284 D MapsInitializer: preferredRenderer: null
+12-26 09:24:41.118  3284  3284 I Google Maps Android API: Google Play services package version: 231818047
+12-26 09:24:41.118  3284  3284 I Google Maps Android API: Google Play services maps renderer version(legacy): 203115000
+12-26 09:24:41.188  5407  5440 W bwft    : Succeeded but not registered: com.google.android.gms.maps#jp.nippo.michi [CONTEXT service_id=51 ]
+12-26 09:24:41.193  5407  5515 I HeterodyneSyncScheduler: Scheduling Phenotype for a PhenotypeSyncImmediately(6, com.google.android.gms.maps#jp.nippo.michi) one off with window [1, 2] in seconds [CONTEXT service_id=51 ]
+12-26 09:24:41.205   520  2101 D CoreBackPreview: Window{ca7baa4 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6c114d4, mPriority=0, mIsAnimationCallback=false}
+12-26 09:24:41.417   833   869 V WindowManagerShell: onTransitionReady android.os.BinderProxy@694a9c: {id=34 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic)/@0xe739b00 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{79347a7 u0 jp.nippo.michi/jp.nippo.unkou.MichiActivity)/@0x2732f39 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-26 09:24:41.417   833   869 V WindowManagerShell: Transition doesn't have explicit remote, search filters for match for {id=34 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic)/@0xe739b00 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{79347a7 u0 jp.nippo.michi/jp.nippo.unkou.MichiActivity)/@0x2732f39 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-26 09:24:41.418   833   869 V WindowManagerShell: start default transition animation, info = {id=34 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic)/@0xe739b00 sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{79347a7 u0 jp.nippo.michi/jp.nippo.unkou.MichiActivity)/@0x2732f39 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-26 09:24:41.419   520   539 I ActivityTaskManager: Displayed jp.nippo.michi/jp.nippo.unkou.MichiTraffic for user 0: +407ms
+12-26 09:24:41.419   520   539 V WindowManager:     info={id=34 t=OPEN f=0x0 trk=0 r=[0@Point(0, 0)] c=[{null m=OPEN f=FILLS_TASK leash=Surface(name=ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic)/@0x4306abe sb=Rect(0, 0 - 0, 0) eb=Rect(0, 0 - 320, 640) d=-1->0 r=-1->0:-1},{null m=TO_BACK f=FILLS_TASK leash=Surface(name=ActivityRecord{79347a7 u0 jp.nippo.michi/jp.nippo.unkou.MichiActivity)/@0xcdc2d79 sb=Rect(0, 0 - 320, 640) eb=Rect(0, 0 - 320, 640) d=0}]}
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at ajs.s(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):3)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at ajs.get(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at alc.g(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at yz.c(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):1)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at zb.run(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):0)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at fe.c(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at rx.a(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):4)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at jl.e(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at kj.t(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at kj.u(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):3)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at kj.e(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):2)
+12-26 09:24:43.230  3284  6466 W MobStoreFlagStore: 	at kn.handleMessage(:com.google.android.gms.dynamite_mapsdynamite@231818047@23.18.18 (190800-0):78)

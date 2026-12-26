@@ -1,0 +1,2 @@
+    topResumedActivity=ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic t8}
+  ResumedActivity: ActivityRecord{87c1613 u0 jp.nippo.michi/jp.nippo.unkou.MichiTraffic t8}

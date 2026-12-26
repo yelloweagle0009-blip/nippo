@@ -1,0 +1,3 @@
+--------- beginning of main
+12-26 09:24:05.606  3284  3552 I michi   : 検索|結果|国土地理院0|OpenStreetMap0|Google0
+12-26 09:24:05.608  3284  3284 I michi   : 画面|検索の表示|0件

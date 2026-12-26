@@ -1,0 +1,63 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.6.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preMichiReleaseBuild UP-TO-DATE
+> Task :app:mergeMichiReleaseJniLibFolders
+> Task :app:mergeMichiReleaseNativeLibs NO-SOURCE
+> Task :app:stripMichiReleaseDebugSymbols NO-SOURCE
+> Task :app:extractMichiReleaseNativeSymbolTables NO-SOURCE
+> Task :app:mergeMichiReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:checkMichiReleaseDuplicateClasses
+> Task :app:generateMichiReleaseBuildConfig
+> Task :app:generateMichiReleaseResValues
+> Task :app:generateMichiReleaseResources
+> Task :app:packageMichiReleaseResources
+> Task :app:processMichiReleaseNavigationResources
+> Task :app:javaPreCompileMichiRelease
+> Task :app:mergeMichiReleaseArtProfile
+> Task :app:parseMichiReleaseLocalResources
+> Task :app:checkMichiReleaseAarMetadata
+> Task :app:mapMichiReleaseSourceSetPaths
+> Task :app:compileMichiReleaseNavigationResources
+> Task :app:generateMichiReleaseRFile
+> Task :app:compileMichiReleaseKotlin NO-SOURCE
+> Task :app:mergeMichiReleaseResources
+
+> Task :app:compileMichiReleaseJavaWithJavac
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:createMichiReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksMichiRelease
+> Task :app:processMichiReleaseMainManifest
+> Task :app:processMichiReleaseManifest
+> Task :app:extractProguardFiles
+> Task :app:compressMichiReleaseJavaRes NO-SOURCE
+> Task :app:processMichiReleaseManifestForPackage
+> Task :app:mergeMichiReleaseStartupProfile
+> Task :app:generateMichiReleaseAssets UP-TO-DATE
+> Task :app:mergeMichiReleaseJavaResource
+> Task :app:processMichiReleaseResources
+> Task :app:mergeMichiReleaseAssets
+> Task :app:mergeMichiReleaseGeneratedProguardFiles
+> Task :app:compressMichiReleaseAssets
+> Task :app:extractMichiReleaseVersionControlInfo
+> Task :app:expandMichiReleaseArtProfileWildcards
+> Task :app:collectMichiReleaseDependencies
+> Task :app:optimizeMichiReleaseResources
+> Task :app:sdkMichiReleaseDependencyData
+> Task :app:validateSigningMichiRelease
+> Task :app:writeMichiReleaseAppMetadata
+> Task :app:writeMichiReleaseSigningConfigVersions
+> Task :app:minifyMichiReleaseWithR8
+> Task :app:compileMichiReleaseArtProfile
+> Task :app:packageMichiRelease
+> Task :app:createMichiReleaseApkListingFileRedirect
+> Task :app:assembleMichiRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798276816495.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/nippo/nippo/android/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 43s
+40 actionable tasks: 40 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.6.0/userguide/configuration_cache_enabling.html
