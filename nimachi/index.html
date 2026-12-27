@@ -4,7 +4,6 @@
 <title>荷待ち反射神経テスト</title>
 <meta name="description" content="前のトラックが動いたらタップ。遅いと、後ろからプァーン。登録なしで遊べます">
 <meta property="og:title" content="荷待ち反射神経テスト"><meta property="og:description" content="前のトラックが動いたらタップ。遅いと、後ろからプァーン。"><meta property="og:type" content="website"><meta property="og:url" content="https://yelloweagle0009-blip.github.io/nippo/nimachi/"><meta property="og:image" content="https://yelloweagle0009-blip.github.io/nippo/nimachi/thumb.png"><meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="前のトラックが動いたらタップ。寝落ちすると、後ろからプァーン。登録なしで遊べます">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:#0b1030;color:#fff;font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -40,7 +39,6 @@ function draw(now){x.setTransform(D,0,0,D,0,0);const hz=H*.5,sh=!calm&&now<hon+7
  rr(l,by-B*1.12,B,B*.95,B*.03,'#dfe3ec');x.fillStyle='#aab0bf';x.fillRect(W/2-1.5,by-B*1.12,3,B*.95);for(const s of[-.14,-.08,.08,.14])x.fillRect(W/2+B*s,by-B*1.08,2,B*.87);
  rr(l,by-B*.17,B,B*.07,3,'#30333d');const on=!(go&&now>=go);for(const s of[.03,.81])rr(l+B*s,by-B*.158,B*.16,B*.046,2,on?'#ff2b2b':'#7c1f1f');
  g=x.createLinearGradient(0,H*.86,0,H);g.addColorStop(0,'#17181f');g.addColorStop(1,'#050507');x.fillStyle=g;x.beginPath();x.moveTo(-20,H);x.lineTo(-20,H*.9);x.quadraticCurveTo(W/2,H*.83,W+20,H*.9);x.lineTo(W+20,H);x.fill();
- if(st=='wait'&&!calm){const c=(now-t0)/1000,k=Math.max(0,Math.sin(c*1.7-1))*.16;x.fillStyle='#000';x.fillRect(-20,-20,W+40,H*k);x.fillRect(-20,H-H*k,W+40,H*k+20)}
  x.restore();
  if(msg&&now<msgT){x.textAlign='center';x.lineJoin='round';let f=Math.min(W*.13,64);x.font=`900 ${f}px system-ui,"Noto Sans JP",sans-serif`;x.strokeStyle='#0b0b1c';x.lineWidth=f*.22;x.strokeText(msg,W/2,H*.27);x.fillStyle=late?'#ff5a5a':'#ffe14d';x.fillText(msg,W/2,H*.27)}
  if(st=='wait'){x.textAlign='center';x.fillStyle='#ffffffcc';x.font='700 16px system-ui,"Noto Sans JP",sans-serif';x.fillText('前が動いたらタップ',W/2,H*.95)}
@@ -48,8 +46,8 @@ function draw(now){x.setTransform(D,0,0,D,0,0);const hz=H*.5,sh=!calm&&now<hon+7
  raf=requestAnimationFrame(draw)}
 function round(){st='wait';late=false;msg='';t0=performance.now();go=t0+1800+Math.random()*3700;$('rd').textContent=`${ts.length+1} / ${ROUNDS}`}
 function end(ms,l){const now=performance.now();late=l;st='show';ts.push(ms);if(l){msg='プァーン!!';hon=now;snd('horn');navigator.vibrate&&navigator.vibrate(300)}else{msg=(ms/1000).toFixed(3)+'秒';snd('ok')}msgT=now+1300;setTimeout(()=>{ts.length<ROUNDS?round():result()},1400)}
-function tap(){if(st!='wait')return;const now=performance.now();if(now<go){st='show';late=true;msg='まだ動いてない';msgT=now+1100;go=0;setTimeout(round,1200);return}end(now-go,false)}
-const RANK=[[260,'荷待ちの達人','前が動いた瞬間に気づく人'],[330,'現役ドライバー級','後ろの人もにっこり'],[430,'ちょっと眠い','コーヒー1杯ぶん遅れ気味'],[700,'ウトウト中','後ろの運転手がハンドルに手をかけた'],[1e9,'寝落ち','後ろからプァーン確定']];let last;
+function tap(){if(st!='wait')return;const now=performance.now();if(now<go){st='show';late=true;msg='おっと、まだです';msgT=now+1100;go=0;setTimeout(round,1200);return}end(now-go,false)}
+const RANK=[[260,'荷待ちの達人','前が動いた瞬間に気づく人'],[330,'ナイス発進','後ろの人もにっこり'],[430,'ひと息モード','コーヒー1杯ぶんのゆとり'],[700,'のんびり発進','後ろの人もゆっくり待ってます'],[1e9,'マイペース発進','もう1回やると縮むかも']];let last;
 function result(){st='end';const a=Math.round(ts.reduce((p,c)=>p+c)/ts.length),r=RANK.find(q=>a<=q[0]);last={a,r:r[1]};const b=store.g(),nb=!b||a<b;if(nb)store.s(a);$('rt').textContent=(a/1000).toFixed(3)+'秒';$('rk').textContent=r[1];$('rc').textContent=r[2]+(nb?'（自己ベスト）':`（ベスト ${(b/1000).toFixed(3)}秒）`);best();$('sh').href='https://x.com/intent/post?text='+encodeURIComponent(`荷待ち反射神経テスト：${(a/1000).toFixed(3)}秒【${r[1]}】\n前のトラックが動いたらタップするだけ。\n`)+'&url='+encodeURIComponent(PAGE);$('res').hidden=false}
 function best(){const b=store.g();$('bs').textContent=b?`ベスト ${(b/1000).toFixed(3)}秒`:''}
 function begin(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}$('start').hidden=true;$('res').hidden=true;ts=[];go=0;round()}
