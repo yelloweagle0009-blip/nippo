@@ -1,0 +1,63 @@
+<!doctype html><html lang=ja><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>とうふ急ブレーキ</title><meta name=description content="豆腐を積んだ大型トラック。崩さずに止まれる？ 無料・登録なし・約30秒">
+<meta property="og:type" content="website"><meta property="og:url" content="https://yelloweagle0009-blip.github.io/nippo/tofu/"><meta property="og:title" content="とうふ急ブレーキ"><meta property="og:description" content="豆腐を積んだ大型トラック。崩さずに止まれる？ 無料・登録なし・約30秒"><meta property="og:image" content="https://yelloweagle0009-blip.github.io/nippo/tofu/thumb.png"><meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#14213a;color:#fff;font-family:"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+#w{position:relative;max-width:480px;height:100%;margin:auto;overflow:hidden;background:#8fc9ea}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.p{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;background:rgba(16,26,48,.9);gap:15px}
+.p[hidden]{display:none}h1{font-size:40px;font-weight:900;line-height:1.2}h1 b{color:#ffd84d}
+p{font-size:17px;line-height:1.65;font-weight:600}.s{font-size:13px;color:#cfd9e8;font-weight:400}
+button{font:inherit;font-weight:900;font-size:20px;border:0;border-radius:16px;padding:16px 20px;width:100%;max-width:330px;background:#ffd84d;color:#14213a;touch-action:manipulation;cursor:pointer}
+button.k{background:#fff}button.g{background:transparent;color:#fff;border:2px solid #7f93b5;font-size:17px;padding:12px}
+.big{font-size:44px;font-weight:900;line-height:1.15}.row{display:flex;gap:8px;width:100%;max-width:360px}.c{flex:1;background:#22345a;border-radius:14px;padding:11px 4px;font-size:15px;font-weight:800;line-height:1.5}.c b{display:block;font-size:22px;color:#ffd84d}.c.x b{color:#ff9a8a}
+</style></head><body><div id=w><canvas id=c></canvas>
+<div class=p id=t><h1>とうふ<br><b>急ブレーキ</b></h1><p>大型トラックで、前の車の後ろに止まります。<br>強く踏めば止まれる。でも荷物が崩れる。</p><p>押すと強く、離すと弱くなります。<br><b style="color:#7fe0a8">緑の中</b>でねばるのがコツ。</p><button id=go>走り出す</button><div class=s>全3回・約30秒　音は出ません</div></div>
+<div class=p id=r hidden><p id=rn></p><div class=big id=rb></div><p id=rt></p><button id=nx></button></div>
+<div class=p id=e hidden><p>あなたの結果</p><div class=big id=eb></div><div class=row id=er></div><p id=et></p><button id=sh>結果を X で見せる</button><button class=g id=ag>もう1回</button><div class=s>ゲーム用の数字です。<br>実際の止まる距離とは違います</div></div>
+</div><script>
+const $=i=>document.getElementById(i),C=$('c'),x=C.getContext('2d');let W,H,S;
+function fit(){S=Math.min(devicePixelRatio||1,3);W=C.clientWidth;H=C.clientHeight;C.width=W*S;C.height=H*S;x.setTransform(S,0,0,S,0,0)}addEventListener('resize',fit);fit();
+const L=[{n:'段ボール',e:'📦',lim:5.2,D:122},{n:'たまご',e:'🥚',lim:4.3,D:120},{n:'とうふ',e:'⬜',lim:3.5,D:127}];
+const V=22.2;let st='title',i=0,res=[],g,down=false,last=0;
+function start(k){i=k;g={v:V,b:0,gap:null,wait:1.6+Math.random()*2.4,t:0,dmg:0,road:0,tilt:0,seen:0,seed:Math.random()*9};st='run';down=false;['t','r','e'].forEach(q=>$(q).hidden=true)}
+function step(d){if(st!='run')return;const l=L[i];g.t+=d;
+ g.b=Math.max(0,Math.min(1,g.b+(down&&g.gap!==null?.62:-.85)*d));const a=g.b*8;g.v=Math.max(0,g.v-a*d);g.road+=g.v*d;
+ if(g.gap===null){if(g.t>g.wait)g.gap=l.D}else{g.gap-=g.v*d;g.seen+=d}
+ const over=a-l.lim;if(over>0&&g.v>0)g.dmg+=over*36*d;g.tilt+=((g.v>0?a/l.lim:0)-g.tilt)*Math.min(1,d*9);
+ if(g.dmg>=100)return fin('collapse');if(g.gap!==null&&g.gap<=0)return fin('short');if(g.v<=0&&g.gap!==null)return fin('ok')}
+function fin(k){st='wait';const l=L[i],ok=k=='ok',keep=Math.max(0,Math.round(100-g.dmg));let sc=0,b,t;
+ if(ok){const m=g.gap;sc=Math.round(keep*.8+Math.min(20,m*.8));b=keep>=95?'おみごと！':keep>=60?'止まれた！':'ギリギリ…';t=`${l.n} ${keep}%無事<br>前の車まで ${m.toFixed(1)}m`}
+ else if(k=='collapse'){b='荷崩れ！';t=`強く踏みすぎて、${l.n}が崩れました`}
+ else{b='あと少し！';t='荷物を気にして、<br>ブレーキが弱すぎました'}
+ res[i]={ok,k,keep,sc};setTimeout(()=>{$('rn').textContent=`${i+1}/3　${l.n}`;$('rb').textContent=b;$('rt').innerHTML=t;$('nx').textContent=i<2?`次は「${L[i+1].n}」`:'結果を見る';$('r').hidden=false;st='panel'},k=='ok'?700:1000)}
+function cell(r,l){return r.ok?`${l.e}${r.keep}%`:`${l.e}${r.k=='collapse'?'荷崩れ':'間に合わず'}`}
+function rank(){const n=res.filter(r=>r.ok).length,s=Math.round(res.reduce((a,r)=>a+r.sc,0)/3);return [s,n==3?(s>=95?'神ブレーキ':s>=80?'ベテランの足':'プロの入口'):res[2].ok?'とうふ職人':n?'もうひと踏ん張り':'次は止まれる']}
+function end(){const [s,k]=rank();$('eb').textContent=k;$('er').innerHTML=res.map((r,j)=>`<div class="c ${r.ok?'':'x'}">${L[j].n}<b>${r.ok?r.keep+'%':r.k=='collapse'?'荷崩れ':'届かず'}</b></div>`).join('');$('et').innerHTML=`${s}点<br>大型がすぐに止まれない理由、<br>これなんです。`;$('r').hidden=true;$('e').hidden=false;st='end'}
+function shareText(){const [s,k]=rank();return `とうふ急ブレーキ ${s}点「${k}」\n${res.map((r,j)=>cell(r,L[j])).join(' ')}\n\n豆腐を崩さずに、大型トラックを止められる？\n`}
+$('go').onclick=()=>{res=[];start(0)};$('nx').onclick=()=>i<2?start(i+1):end();$('ag').onclick=()=>{res=[];start(0)};
+$('sh').onclick=()=>open('https://x.com/intent/post?text='+encodeURIComponent(shareText())+'&url='+encodeURIComponent('https://yelloweagle0009-blip.github.io/nippo/tofu/'),'_blank');
+const on=e=>{if(st=='run'){down=true;e.preventDefault()}},off=()=>down=false;$('w').addEventListener('pointerdown',on);addEventListener('pointerup',off);addEventListener('pointercancel',off);addEventListener('blur',off);
+addEventListener('keydown',e=>{if(e.code=='Space'&&st=='run'){down=true;e.preventDefault()}});addEventListener('keyup',e=>{if(e.code=='Space')down=false});addEventListener('contextmenu',e=>e.preventDefault());
+function rr(a,b,w,h,r,f){x.fillStyle=f;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}
+function wheel(a,b,r){x.fillStyle='#1b2230';x.beginPath();x.arc(a,b,r,0,7);x.fill();x.fillStyle='#aab6c4';x.beginPath();x.arc(a,b,r*.45,0,7);x.fill()}
+function draw(){const G=g||{road:performance.now()/60,tilt:0,dmg:0,b:0,gap:null,v:V,seed:0},l=L[i],Y=H*.60;
+ const sk=x.createLinearGradient(0,0,0,Y);sk.addColorStop(0,'#5fb0e0');sk.addColorStop(1,'#d9eff9');x.fillStyle=sk;x.fillRect(0,0,W,Y);
+ x.fillStyle='#8fb9a0';for(let k=-1;k<4;k++){const px=k*210-(G.road*1.2%210);x.beginPath();x.moveTo(px,Y-30);x.lineTo(px+110,Y-120);x.lineTo(px+230,Y-30);x.fill()}
+ x.fillStyle='#4f8a62';x.fillRect(0,Y-32,W,34);x.fillStyle='#e8edf2';x.fillRect(0,Y-20,W,6);x.fillStyle='#9aa7b5';for(let k=0;k<12;k++)x.fillRect(k*52-(G.road*9%52),Y-20,5,20);
+ x.fillStyle='#454c55';x.fillRect(0,Y,W,H-Y);x.fillStyle='#fff';for(let k=0;k<9;k++)x.fillRect(k*90-(G.road*9%90),Y+78,48,6);
+ const sh=G.dmg>0&&G.v>0?Math.sin(performance.now()/22)*1.5:0,tx=10,bw=128,by=Y-54+sh;
+ rr(tx,by-34,bw,88,5,'#eef3f8');rr(tx+6,by-28,bw-12,70,3,'#26344f');
+ const cols=5,rows=i==2?2:3,cw=20,ch=i==2?18:18,fall=Math.min(1,G.dmg/100),tl=G.tilt;
+ for(let c=0;c<cols;c++)for(let q=0;q<rows;q++){const lean=Math.min(tl,1.7)*q*3.4+(G.dmg>0?fall*q*13:0);let cx=tx+12+c*21+lean,cy=by+24-q*(ch+1)+fall*q*8;cx=Math.min(cx,tx+bw-28);x.save();x.translate(cx+cw/2,cy+ch/2);x.rotate(fall*q*.45+Math.min(tl,1.7)*q*.02);
+  if(i==0){rr(-cw/2,-ch/2,cw,ch,2,'#c8955a');x.fillStyle='#e6c79a';x.fillRect(-2,-ch/2,4,ch)}else if(i==1){rr(-cw/2,0,cw,ch/2,2,'#a9b3bf');x.fillStyle='#fff3e2';for(const o of[-5,5]){x.beginPath();x.ellipse(o,-1,4.4,6.5,0,0,7);x.fill()}}else{x.transform(1,0,-Math.min(tl,1.6)*.22,1,0,0);rr(-cw/2,-ch/2,cw,ch,4,'#fffdf4');rr(-cw/2,ch/2-4,cw,4,2,'#e9e3cf')}x.restore()}
+ const kx=tx+bw+3;rr(kx,by-12,34,66,8,'#4a43c4');rr(kx+15,by-5,17,25,4,'#cfeaf7');x.fillStyle='#ffe98a';x.fillRect(kx+29,by+33,6,9);x.fillStyle='#2d3646';x.fillRect(tx+4,by+52,bw+30,6);[tx+20,tx+42,tx+100,kx+16].forEach(a=>wheel(a,Y+10,11));if(G.b>.03){x.fillStyle='#ff3b30';x.fillRect(tx-2,by+38,6,12)}
+ const fx=kx+36;if(G.gap!==null&&G.gap!==undefined){const m=(W-fx-60)/l.D,cx=fx+Math.max(0,G.gap)*m;rr(cx,Y-22,58,26,8,'#e5533f');rr(cx+10,Y-40,36,22,8,'#e5533f');rr(cx+14,Y-36,28,13,4,'#cfeaf7');wheel(cx+14,Y+6,8);wheel(cx+45,Y+6,8);if(Math.floor(performance.now()/260)%2){x.fillStyle='#ffc400';x.fillRect(cx-3,Y-16,8,10)}
+  if(st=='run'&&G.seen<1){x.font='900 30px sans-serif';x.textAlign='center';x.fillStyle='#d3261a';x.strokeStyle='#fff';x.lineWidth=6;x.strokeText('前が止まってる！',W/2,Y-150);x.fillText('前が止まってる！',W/2,Y-150)}}
+ if(st=='run'||st=='wait'){x.textAlign='center';x.font='800 17px sans-serif';x.fillStyle='#14213a';x.fillText(`${i+1}/3　荷物：${l.n}`,W/2,34);x.font='900 32px sans-serif';x.fillText(`${Math.round(G.v*3.6)} km/h`,W/2,72);
+  const bx=24,wd=W-48,yy=H-150;x.font='800 15px sans-serif';x.textAlign='left';x.fillStyle='#fff';x.fillText('ブレーキの強さ',bx,yy-10);if(G.gap!==null){x.textAlign='right';x.fillText('前の車まで '+Math.max(0,Math.round(G.gap))+'m',bx+wd,yy-10);x.textAlign='left'};rr(bx,yy,wd,26,13,'#222a38');const lm=l.lim/8;rr(bx,yy,wd*lm,26,13,'#2f8f5b');x.fillStyle='#d3463a';x.fillRect(bx+wd*lm,yy,wd*(1-lm)-13,26);rr(bx+wd-26,yy,26,26,13,'#d3463a');x.fillStyle='#fff';x.fillRect(bx+wd*Math.min(.99,G.b)-3,yy-6,7,38);
+  x.textAlign='center';x.font='900 15px sans-serif';x.fillStyle='#fff';x.fillText('崩れる',bx+wd*(lm+1)/2,yy+18);rr(bx,yy+48,wd,66,18,down?'#d3463a':'#ffd84d');x.fillStyle=down?'#fff':'#14213a';x.font='900 22px sans-serif';x.fillText(down?'ブレーキ中':'押してブレーキ',W/2,yy+89)}}
+function loop(t){let d=Math.min(.05,(t-last)/1000||0);last=t;while(d>0){const q=Math.min(d,.01);step(q);d-=q}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+window.__t={g:()=>g,s:()=>st,L,share:shareText,hold:v=>down=v};
+</script></body></html>
